@@ -6,7 +6,7 @@ import re
 import struct
 import time
 
-from .base import PREFIX, SETTLING, Log, LogRecord, Meter, Reading
+from .base import PREFIX, SETTLING, Log, LogRecord, Meter, Reading, measure
 
 # Unit text from the meter, and what the app shows. The first match wins.
 UNITS = [
@@ -28,6 +28,11 @@ LOG_HEADER = 18
 # start, decimals, prefix, min, max, sum, samples, status, unknown, end
 LOG_RECORD = struct.Struct("<IbbIIqIBBI")
 LOG_PREFIX = {-3: "n", -2: "u", -1: "m", 0: "", 1: "k", 2: "M"}
+LOG_CODE = 12             # header byte saying what was measured
+LOG_MEASURES = {          # only codes seen in a real log whose dial position was known
+    0x04: measure("Millivolts DC"),
+    0x09: measure("Ohms"),
+}
 LAST_RECORD = 0x80        # this bit of the status marks the end of the log
 
 
@@ -95,7 +100,8 @@ def decode_log(reply: bytes) -> Log:
         known = samples and not math.isnan(low + high)      # the sum means nothing after an overload
         records.append(LogRecord(start / 10, end / 10, low * scale, total / samples * scale if known else math.nan,
                                  high * scale, samples, prefix, decimals, status))
-    return Log(tuple(records), expected, bool(records and records[-1].status & LAST_RECORD))
+    return Log(tuple(records), expected, bool(records and records[-1].status & LAST_RECORD),
+               body[LOG_CODE], LOG_MEASURES.get(body[LOG_CODE]))
 
 
 class Fluke189(Meter):

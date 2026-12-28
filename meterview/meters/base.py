@@ -20,6 +20,28 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class Measure:
+    """What a meter was measuring. The unit is a base unit; each record has its own prefix."""
+    name: str
+    unit: str
+
+
+# The "Meter was measuring" list. "Other" is last, and the person types its unit.
+MEASURES = (
+    Measure("Millivolts DC", "V DC"), Measure("Millivolts AC", "V AC"),
+    Measure("Volts DC", "V DC"), Measure("Volts AC", "V AC"),
+    Measure("Amps DC", "A DC"), Measure("Amps AC", "A AC"),
+    Measure("Ohms", "Ω"), Measure("Capacitance", "F"), Measure("Frequency", "Hz"),
+    Measure("Temperature °C", "°C"), Measure("Temperature °F", "°F"),
+    Measure("Other", ""),
+)
+
+
+def measure(name: str) -> Measure:
+    return next(m for m in MEASURES if m.name == name)
+
+
+@dataclass(frozen=True)
 class LogRecord:
     """One line of a meter's own log. NaN means overload."""
     start: float          # seconds on the meter's clock
@@ -39,6 +61,8 @@ class Log:
     records: tuple[LogRecord, ...]
     expected: int         # how many records the meter said it has
     ended: bool           # the meter's end mark is there
+    code: int             # the meter's own number for what it was measuring
+    measure: Measure | None = None       # None when that number is not known: ask, never guess
 
     @property
     def complete(self) -> bool:

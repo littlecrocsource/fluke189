@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import fluke189 as tool
+from meterview.meters.base import MEASURES
 from meterview.meters.fluke189 import decode_log
 
 DATA = Path(__file__).parent / "data"
@@ -45,6 +46,30 @@ def test_negative_millivolts():
     assert min(r.low for r in records) == pytest.approx(-0.00027)
     assert {(r.prefix, r.decimals) for r in records} == {("m", 3)}
     assert min(r.average for r in records) < 0
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
+def test_unit_comes_from_the_header(path):
+    log = decode_log(path.read_bytes())
+    code, name, unit = (0x04, "Millivolts DC", "V DC") if "-mv-" in path.stem else (0x09, "Ohms", "Ω")
+    assert (log.code, log.measure.name, log.measure.unit) == (code, name, unit)
+
+
+def test_an_unknown_code_is_never_guessed():
+    raw = bytearray((DATA / "log-ohms-2-records.bin").read_bytes())
+    values = decode_log(bytes(raw)).records
+    for code in set(range(256)) - {0x04, 0x09}:
+        raw[5 + 12] = code
+        log = decode_log(bytes(raw))
+        assert log.code == code and log.measure is None
+        assert log.complete and len(log.records) == len(values)      # the numbers can still be shown
+
+
+def test_the_list_to_choose_from():
+    names = [m.name for m in MEASURES]
+    assert names[-1] == "Other" and MEASURES[-1].unit == ""
+    assert len(set(names)) == len(names) == 12
+    assert all(m.unit for m in MEASURES[:-1])
 
 
 def made(*records, count=None):
