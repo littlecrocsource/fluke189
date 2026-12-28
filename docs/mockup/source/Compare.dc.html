@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compare recordings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#14171b}
+a{color:#c9d1da}a:hover{color:#ffffff}
+.cmp{border-collapse:separate;border-spacing:0;overflow:clip}
+</style>
+</helmet>
+<div style="min-height: 900px; box-sizing: border-box; background: #14171b; color: #e8ecf0; font-family: 'IBM Plex Sans', sans-serif; font-size: 15px; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid #2c323a">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Fluke 189</h1>
+<nav aria-label="Views" style="display: flex; gap: 4px">
+<a href="Main.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Live</a>
+<a href="SavedLog.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Saved log</a>
+<a href="Compare.dc.html" aria-current="page" style="padding: 12px 18px; border-radius: 6px; background: #2c323a; color: #ffffff; font-weight: 500; text-decoration: none">Compare</a>
+</nav>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px">
+<span style="display: flex; align-items: center; gap: 8px; color: #c9d1da"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #6cc4ff"></span>Connected on /dev/ttyUSB0</span>
+<button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Disconnect</button>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 290px; box-sizing: border-box; padding: 24px; border-right: 1px solid #2c323a; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<button type="button" style="min-height: 48px; border: 0; border-radius: 6px; background: #ffc53d; color: #14171b; font: inherit; font-weight: 600">Add recordings</button>
+<p style="margin: 0; color: #a9b4bf; font-size: 14px; line-height: 1.45">Live recordings, meter logs, or any CSV with a time column and a value column.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="ref" style="color: #a9b4bf">Compare against</label>
+<select id="ref" value="{{ refId }}" onChange="{{ setRef }}" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option value="a">Run 1</option><option value="b">Run 2</option><option value="c">Run 3</option><option value="d">Run 4</option></select>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="part" style="color: #a9b4bf">Part to compare</label>
+<select id="part" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>Whole recording</option><option>Only what the plot shows</option><option>Skip the first 10 min</option></select>
+</div>
+<div style="border-top: 1px solid #2c323a; padding-top: 22px; display: flex; flex-direction: column; gap: 8px">
+<label for="next" style="color: #a9b4bf">Name the next recording</label>
+<input id="next" type="text" value="Run 5" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit">
+<label for="dur" style="margin-top: 6px; color: #a9b4bf">Record for</label>
+<select id="dur" style="box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>1 hour, same as the others</option><option>10 minutes</option><option>8 hours</option><option>Until I stop it</option></select>
+<button type="button" style="margin-top: 6px; min-height: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Start recording</button>
+</div>
+<p style="margin: auto 0 0; color: #a9b4bf; line-height: 1.5">Recordings can start at different times and have different lengths. Shifting moves the line, not the saved file.</p>
+</aside>
+<main style="flex: 999 1 620px; min-width: 0; box-sizing: border-box; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div>
+<h2 style="margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600">{{ headline }}</h2>
+<p style="margin: 6px 0 0; color: #c9d1da">{{ detail }}</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px">
+<div role="group" aria-label="Plot" style="display: flex; flex-wrap: wrap; gap: 4px">
+<sc-for list="{{ views }}" as="v" hint-placeholder-count="3">
+<button type="button" onClick="{{ v.pick }}" aria-pressed="{{ v.on }}" style="min-height: 44px; padding: 0 14px; border: 1px solid {{ v.line }}; border-radius: 6px; background: {{ v.bg }}; color: #e8ecf0; font: inherit">{{ v.label }}</button>
+</sc-for>
+</div>
+<span style="color: #a9b4bf; font-size: 14px">{{ viewHelp }}</span>
+</div>
+<svg viewBox="0 0 1090 340" role="img" aria-label="Sample plot of four recordings over one hour, laid over each other and shifted so their patterns line up" style="width: 100%; height: auto; background: #1a1e23; border-radius: 6px">
+<defs><clipPath id="plotbox"><rect x="64" y="30" width="1000" height="270"></rect></clipPath></defs>
+<g stroke="#2f363f" stroke-width="1">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><line x1="64" x2="1064" y1="{{ g.y }}" y2="{{ g.y }}"></line></sc-for>
+</g>
+<g clip-path="url(#plotbox)">
+<sc-for list="{{ lines }}" as="l" hint-placeholder-count="4"><path d="{{ l.d }}" fill="none" stroke="{{ l.color }}" stroke-width="{{ l.w }}" stroke-linejoin="round"></path></sc-for>
+</g>
+<g fill="#a9b4bf" font-size="14" font-family="IBM Plex Mono, monospace">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><text x="54" y="{{ g.ty }}" text-anchor="end">{{ g.label }}</text></sc-for>
+<sc-for list="{{ xgrid }}" as="g" hint-placeholder-count="7"><text x="{{ g.x }}" y="324" text-anchor="middle">{{ g.label }}</text></sc-for>
+<text x="64" y="20">{{ axis }}</text>
+</g>
+</svg>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px">
+<label for="shift" style="min-width: 78px; color: {{ selColor }}; font-weight: 600">Shift {{ selName }}</label>
+<button type="button" onClick="{{ left }}" aria-label="Shift earlier by 6 seconds" style="min-width: 44px; min-height: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">−</button>
+<input id="shift" type="range" min="-10" max="10" step="0.1" value="{{ shift }}" onChange="{{ setShift }}" style="flex: 1 1 200px; min-width: 140px; height: 44px; accent-color: #ffc53d">
+<button type="button" onClick="{{ right }}" aria-label="Shift later by 6 seconds" style="min-width: 44px; min-height: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">+</button>
+<span style="min-width: 86px; font-family: 'IBM Plex Mono', monospace">{{ shiftText }}</span>
+<button type="button" onClick="{{ auto }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #ffc53d; border-radius: 6px; background: transparent; color: #ffc53d; font: inherit; font-weight: 600">Auto align all</button>
+<button type="button" onClick="{{ zero }}" style="padding: 0 16px; min-height: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">No shift</button>
+<span style="min-width: 176px; color: #c9d1da">{{ matchText }}</span>
+</div>
+<table class="cmp" style="width: 100%; text-align: left">
+<thead><tr>
+<th scope="col" style="width: 21%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">Recording</th>
+<th scope="col" style="width: 12%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">Average</th>
+<th scope="col" style="width: 20%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">Against {{ refName }}</th>
+<th scope="col" style="width: 15%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">Trend per hour</th>
+<th scope="col" style="width: 10%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">Lowest</th>
+<th scope="col" style="width: 10%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">Highest</th>
+<th scope="col" style="width: 12%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">Repeats every</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+<tr>
+<td style="padding: 0; border-bottom: 1px solid #2c323a; background: {{ r.bg }}"><div style="display: flex; align-items: center"><label style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px"><input type="checkbox" checked="{{ r.vis }}" onChange="{{ r.toggle }}" aria-label="Show {{ r.name }} on the plot" style="width: 18px; height: 18px; accent-color: {{ r.color }}"></label><button type="button" onClick="{{ r.pick }}" aria-pressed="{{ r.on }}" style="flex: 1; min-height: 44px; padding: 0; border: 0; background: transparent; color: #e8ecf0; font: inherit; font-weight: 600; text-align: left; display: flex; align-items: center; gap: 10px"><span aria-hidden="true" style="width: 22px; height: 4px; background: {{ r.color }}"></span>{{ r.name }}</button></div></td>
+<td style="padding: 0; border-bottom: 1px solid #2c323a; background: {{ r.bg }}; font-family: 'IBM Plex Mono', monospace">{{ r.avg }}</td>
+<td style="padding: 0; border-bottom: 1px solid #2c323a; background: {{ r.bg }}; font-family: 'IBM Plex Mono', monospace">{{ r.diff }}</td>
+<td style="padding: 0; border-bottom: 1px solid #2c323a; background: {{ r.bg }}; font-family: 'IBM Plex Mono', monospace">{{ r.trend }}</td>
+<td style="padding: 0; border-bottom: 1px solid #2c323a; background: {{ r.bg }}; font-family: 'IBM Plex Mono', monospace">{{ r.lo }}</td>
+<td style="padding: 0; border-bottom: 1px solid #2c323a; background: {{ r.bg }}; font-family: 'IBM Plex Mono', monospace">{{ r.hi }}</td>
+<td style="padding: 0; border-bottom: 1px solid #2c323a; background: {{ r.bg }}; font-family: 'IBM Plex Mono', monospace">{{ r.rep }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+<div style="margin-top: auto; color: #a9b4bf; font-size: 14px">Mockup with sample data. Pick a name to shift that recording. Untick one to hide it.</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+data() {
+if (this.cache) return this.cache;
+const N = 600;
+const make = (base, slope, amp, phase, seed) => Array.from({ length: N }, (_, i) => {
+const m = i / 10, on = amp > 0 && ((((m - phase) % 15) + 15) % 15) < 4;
+return base + (slope * m) / 60 + (on ? amp : 0) + 0.012 * Math.sin(i * 1.7 + seed) + 0.008 * Math.sin(i * 4.3 + seed * 2);
+});
+const recs = [
+{ id: 'a', name: 'Run 1', color: '#e8ecf0', y: make(4.9, 0, 0.32, 3, 0) },
+{ id: 'b', name: 'Run 2', color: '#4aa8ff', y: make(4.86, 0.01, 0.32, 8.4, 1) },
+{ id: 'c', name: 'Run 3', color: '#ffc53d', y: make(4.92, -0.78, 0.32, 9.2, 2) },
+{ id: 'd', name: 'Run 4', color: '#ff8a6b', y: make(5.31, 0.05, 0, 0, 3) }
+];
+for (const r of recs) {
+r.avg = r.y.reduce((p, q) => p + q, 0) / N;
+let sxy = 0, sxx = 0; const c = (N - 1) / 2;
+r.y.forEach((v, i) => { sxy += (i - c) * (v - r.avg); sxx += (i - c) * (i - c); });
+const k = sxy / sxx;
+r.flat = r.y.map((v, i) => v - r.avg - k * (i - c));
+r.trend = k * 600; r.lo = Math.min(...r.y); r.hi = Math.max(...r.y);
+r.sd = Math.sqrt(r.flat.reduce((p, q) => p + q * q, 0) / N);
+}
+const corr = (A, B, L) => {
+let n = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
+for (let i = Math.max(0, L); i < Math.min(N, N + L); i++) { const a = A[i], b = B[i - L]; n++; sa += a; sb += b; aa += a * a; bb += b * b; ab += a * b; }
+const va = aa - (sa * sa) / n, vb = bb - (sb * sb) / n;
+return va > 0 && vb > 0 ? (ab - (sa * sb) / n) / Math.sqrt(va * vb) : 0;
+};
+for (const r of recs) {
+let best = 0, bs = 0.6;
+for (let L = 50; L <= 300; L++) { const c = corr(r.flat, r.flat, L); if (r.sd > 0.05 && c > bs + 0.02) { bs = c; best = L; } }
+r.period = best;
+}
+this.cache = { recs, corr, N, lags: {} };
+return this.cache;
+}
+lag(ref, r) {
+const { corr, lags } = this.data(), key = ref.id + r.id;
+if (!(key in lags)) {
+let best = 0, bs = -9;
+for (let L = -100; L <= 100; L++) { const c = corr(ref.flat, r.flat, L) - 0.0005 * Math.abs(L); if (c > bs) { bs = c; best = L; } }
+lags[key] = corr(ref.flat, r.flat, best) > 0.6 ? best : null;
+}
+return lags[key];
+}
+renderVals() {
+const { recs, corr, N } = this.data();
+const st = this.state || {};
+const refId = st.ref || 'a', ref = recs.find((r) => r.id === refId);
+const selId = st.sel && st.sel !== refId ? st.sel : (refId === 'c' ? 'a' : 'c'), sel = recs.find((r) => r.id === selId);
+const shifts = st.shifts || {}, vis = st.vis || {}, view = st.view || 'As measured';
+const sh = (r) => (r === ref ? 0 : shifts[refId + r.id] ?? (this.lag(ref, r) ?? 0));
+const L = sh(sel);
+const set = (v) => this.setState({ shifts: { ...shifts, [refId + sel.id]: Math.max(-100, Math.min(100, Math.round(v))) } });
+const setAll = (f) => { const n = { ...shifts }; recs.forEach((r) => { if (r !== ref) n[refId + r.id] = f(r); }); this.setState({ shifts: n }); };
+const scale = { 'As measured': [3.8, 5.8, 0.5, 1, 'V DC'], Difference: [-1.2, 0.8, 0.4, 1, 'V DC, above or below ' + ref.name], 'Shape only': [-3, 3, 1.5, 1, 'Every recording drawn at the same height'] }[view];
+const [y0, y1, step] = scale;
+const X = (i) => 64 + (i / N) * 1000, Y = (v) => 300 - ((v - y0) / (y1 - y0)) * 270;
+const val = (r, i, lag) => (view === 'As measured' ? r.y[i] : view === 'Difference' ? r.y[i] - ref.y[i + lag] : r.sd > 0.05 ? r.flat[i] / r.sd : r.flat[i] / 0.05);
+const path = (r) => { const lag = sh(r), p = []; for (let i = 0; i < N; i += 1) { const j = i + lag; if (j >= 0 && j < N) p.push(X(j).toFixed(1) + ' ' + Y(val(r, i, lag)).toFixed(1)); } return 'M' + p.join('L'); };
+const shown = recs.filter((r) => vis[r.id] !== false && !(view === 'Difference' && r === ref));
+const lines = shown.filter((r) => r !== sel).concat(shown.filter((r) => r === sel)).map((r) => ({ d: path(r), color: r.color, w: r === sel ? 2.4 : 1.5 }));
+const sg = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+const steady = (t) => Math.abs(t) < 0.1;
+const others = recs.filter((r) => r !== ref);
+const top = others.slice().sort((p, q) => Math.max(Math.abs(q.avg - ref.avg), Math.abs(q.trend - ref.trend)) - Math.max(Math.abs(p.avg - ref.avg), Math.abs(p.trend - ref.trend)))[0];
+const rows = [ref].concat(others).map((r) => { const on = r === sel, d = r.avg - ref.avg; return {
+name: r.name, color: r.color, on, bg: on ? '#2c323a' : 'transparent', vis: vis[r.id] !== false,
+toggle: () => this.setState({ vis: { ...vis, [r.id]: vis[r.id] === false } }), pick: () => this.setState({ sel: r.id }),
+avg: r.avg.toFixed(3) + ' V', diff: r === ref ? 'Reference' : sg(d, 3) + ' V, ' + sg((d / ref.avg) * 100, 1) + '%', trend: steady(r.trend) ? 'Steady' : sg(r.trend, 2) + ' V',
+lo: r.lo.toFixed(3), hi: r.hi.toFixed(3), rep: r.period ? (r.period / 10).toFixed(1) + ' min' : 'No pattern' }; });
+const min = L / 10, seg = (on) => ({ on, bg: on ? '#2c323a' : 'transparent', line: on ? '#ffffff' : '#46505b' });
+const ticks = []; for (let v = y0; v <= y1 + 1e-9; v += step) ticks.push(v);
+const word = (t) => (steady(t) ? 'holds steady' : (t < 0 ? 'falls ' : 'rises ') + Math.abs(t).toFixed(2) + ' V per hour');
+const da = top.avg - ref.avg;
+return {
+refId, refName: ref.name, setRef: (e) => this.setState({ ref: e.target.value }),
+headline: top.name + ' differs most from ' + ref.name,
+detail: 'Its average is ' + Math.abs(da).toFixed(2) + ' V ' + (da < 0 ? 'lower' : 'higher') + '. It ' + word(top.trend) + ', while ' + ref.name + ' ' + word(ref.trend) + '.',
+views: ['As measured', 'Difference', 'Shape only'].map((label) => ({ label, ...seg(label === view), pick: () => this.setState({ view: label }) })),
+viewHelp: { 'As measured': 'Real values on one scale', Difference: 'Each recording minus ' + ref.name, 'Shape only': 'Trend and size removed, so patterns can be matched even in different units' }[view],
+axis: scale[4], lines, rows, selName: sel.name, selColor: sel.color,
+ygrid: ticks.map((v) => ({ y: Y(v), ty: Y(v) + 5, label: view === 'Shape only' ? (v === 0 ? '0' : '') : v.toFixed(1).replace('-', '−') })),
+xgrid: [0, 10, 20, 30, 40, 50, 60].map((m) => ({ x: m === 60 ? 1046 : X(m * 10), label: m === 60 ? '60 min' : String(m) })),
+shift: String(min), shiftText: (min > 0 ? '+' : min < 0 ? '−' : '') + Math.abs(min).toFixed(1) + ' min',
+setShift: (e) => set(Number(e.target.value) * 10), left: () => set(L - 1), right: () => set(L + 1),
+auto: () => setAll((r) => this.lag(ref, r) ?? 0), zero: () => setAll(() => 0),
+matchText: this.lag(ref, sel) === null ? 'No repeating pattern to align' : 'Pattern match ' + Math.max(0, corr(ref.flat, sel.flat, L) * 100).toFixed(0) + '%'
+};
+}
+}
+</script>
+</body>
+</html>

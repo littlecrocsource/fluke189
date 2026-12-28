@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#14171b}
+a{color:#c9d1da}a:hover{color:#ffffff}
+.ev{border-collapse:separate;border-spacing:0;overflow:clip}
+.ev tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 900px; box-sizing: border-box; background: #14171b; color: #e8ecf0; font-family: 'IBM Plex Sans', sans-serif; font-size: 15px; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid #2c323a">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Fluke 189</h1>
+<nav aria-label="Views" style="display: flex; gap: 4px">
+<a href="Main.dc.html" aria-current="page" style="padding: 12px 18px; border-radius: 6px; background: #2c323a; color: #ffffff; font-weight: 500; text-decoration: none">Live</a>
+<a href="SavedLog.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Saved log</a>
+<a href="Compare.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Compare</a>
+</nav>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px">
+<sc-if value="{{ ok }}" hint-placeholder-val="{{ true }}"><span style="display: flex; align-items: center; gap: 8px; color: #c9d1da"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #6cc4ff"></span>Connected on /dev/ttyUSB0</span></sc-if>
+<sc-if value="{{ lost }}" hint-placeholder-val="{{ false }}"><span style="padding: 10px 14px; border-radius: 6px; background: #ff7a59; color: #14171b; font-weight: 600">Meter not answering</span></sc-if>
+<button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Disconnect</button>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 290px; box-sizing: border-box; padding: 24px; border-right: 1px solid #2c323a; display: flex; flex-direction: column; gap: 26px">
+<div>
+<sc-if value="{{ ok }}" hint-placeholder-val="{{ true }}">
+<div style="color: #a9b4bf">Reading now</div>
+<div style="margin-top: 6px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 52px; line-height: 1; color: #ffc53d">{{ now }}</div>
+</sc-if>
+<sc-if value="{{ lost }}" hint-placeholder-val="{{ false }}">
+<div style="color: #ff9d85; font-weight: 600">No reading for 14 s</div>
+<div style="margin-top: 6px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 52px; line-height: 1; color: #7d8894">- - -</div>
+</sc-if>
+<div style="margin-top: 8px; font-family: 'IBM Plex Mono', monospace; font-size: 20px">{{ unitName }}</div>
+<sc-if value="{{ lost }}" hint-placeholder-val="{{ false }}"><p style="margin: 14px 0 0; color: #e8ecf0; line-height: 1.45">Last reading was {{ nowFull }} at 20:39:46. Check that the meter is on and the cable is seated. Recording resumes by itself.</p></sc-if>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div role="group" aria-label="Show as" style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px">
+<button type="button" onClick="{{ pickV }}" aria-pressed="{{ isV }}" style="min-height: 44px; border: 1px solid {{ vLine }}; border-radius: 6px; background: {{ vBg }}; color: #e8ecf0; font: inherit">As measured</button>
+<button type="button" onClick="{{ pickA }}" aria-pressed="{{ isA }}" style="min-height: 44px; border: 1px solid {{ aLine }}; border-radius: 6px; background: {{ aBg }}; color: #e8ecf0; font: inherit">Converted</button>
+</div>
+<sc-if value="{{ isA }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 8px"><span style="color: #a9b4bf; white-space: nowrap">1 mV equals</span>
+<input type="text" inputmode="decimal" aria-label="Converted value for 1 mV" value="{{ factor }}" onChange="{{ setFactor }}" style="flex: 1 1 60px; min-width: 0; box-sizing: border-box; min-height: 44px; padding: 0 10px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font-family: 'IBM Plex Mono', monospace; font-size: 15px">
+<input type="text" aria-label="Converted unit" value="{{ cunit }}" onChange="{{ setUnit }}" style="width: 64px; box-sizing: border-box; min-height: 44px; padding: 0 10px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font-family: 'IBM Plex Mono', monospace; font-size: 15px"></div>
+<p style="margin: 0; color: #a9b4bf; font-size: 14px; line-height: 1.45">For a clamp, shunt, probe or divider. The file keeps the original reading too.</p>
+</sc-if>
+</div>
+<div>
+<div style="display: grid; grid-template-columns: 1fr auto; gap: 10px 16px">
+<span style="color: #a9b4bf">Maximum</span><span style="font-family: 'IBM Plex Mono', monospace; color: #ff9d85">{{ max }}</span>
+<span style="color: #a9b4bf">Average</span><span style="font-family: 'IBM Plex Mono', monospace">{{ avg }}</span>
+<span style="color: #a9b4bf">Minimum</span><span style="font-family: 'IBM Plex Mono', monospace; color: #7cc7ff">{{ min }}</span>
+</div>
+<button type="button" style="margin-top: 14px; min-height: 44px; width: 100%; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Reset these</button>
+</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px 8px">
+<label for="rate" style="color: #a9b4bf">Read every</label><label for="stop" style="color: #a9b4bf">Stop after</label>
+<select id="rate" style="min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>0.25 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select>
+<select id="stop" style="min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>8 hours</option><option>1 hour</option><option>24 hours</option><option>Never</option></select>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; gap: 12px"><span>Recording</span><span style="font-family: 'IBM Plex Mono', monospace">00:10:00</span></div>
+<div style="color: #a9b4bf; font-size: 14px; overflow-wrap: anywhere">fluke189-live.csv<br>{{ count }} readings saved</div>
+<button type="button" style="min-height: 48px; border: 0; border-radius: 6px; background: #ffc53d; color: #14171b; font: inherit; font-weight: 600">Stop recording</button>
+</div>
+</aside>
+<main style="flex: 999 1 620px; min-width: 0; box-sizing: border-box; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px">
+<div role="group" aria-label="Time shown" style="display: flex; flex-wrap: wrap; gap: 4px">
+<sc-for list="{{ spans }}" as="s" hint-placeholder-count="5">
+<button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="min-height: 44px; padding: 0 13px; border: 1px solid {{ s.line }}; border-radius: 6px; background: {{ s.bg }}; color: #e8ecf0; font: inherit">{{ s.label }}</button>
+</sc-for>
+</div>
+<div role="group" aria-label="Draw as" style="display: flex; flex-wrap: wrap; gap: 4px">
+<sc-for list="{{ styles }}" as="s" hint-placeholder-count="2">
+<button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="min-height: 44px; padding: 0 13px; border: 1px solid {{ s.line }}; border-radius: 6px; background: {{ s.bg }}; color: #e8ecf0; font: inherit">{{ s.label }}</button>
+</sc-for>
+</div>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px">
+<select aria-label="Vertical axis" style="min-height: 44px; padding: 0 8px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>Axis: auto</option><option>Axis: locked</option><option>Axis: log</option></select>
+<button type="button" style="min-height: 44px; padding: 0 13px; border: 1px solid #ffffff; border-radius: 6px; background: #2c323a; color: #e8ecf0; font: inherit">Cursors</button>
+<button type="button" style="min-height: 44px; padding: 0 13px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Add note</button>
+<button type="button" style="min-height: 44px; padding: 0 13px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Pause</button>
+<button type="button" style="min-height: 44px; padding: 0 13px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Save image</button>
+</div>
+</div>
+<svg viewBox="0 0 1090 460" role="img" aria-label="Sample plot over ten minutes: a colored band from minimum to maximum with the average as a white line, one spike, one note and one 15 second gap marked no reading" style="width: 100%; height: auto; background: #1a1e23; border-radius: 6px">
+<defs>
+<linearGradient id="heat" gradientUnits="userSpaceOnUse" x1="0" y1="410" x2="0" y2="40"><stop offset="0" stop-color="#2f7fd6"></stop><stop offset="0.3" stop-color="#4fb8d8"></stop><stop offset="0.62" stop-color="#ffc53d"></stop><stop offset="0.9" stop-color="#ff5a3c"></stop></linearGradient>
+</defs>
+<g stroke="#2f363f" stroke-width="1">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><line x1="64" x2="1064" y1="{{ g.y }}" y2="{{ g.y }}"></line></sc-for>
+<sc-for list="{{ xgrid }}" as="g" hint-placeholder-count="6"><line x1="{{ g.x }}" x2="{{ g.x }}" y1="40" y2="410"></line></sc-for>
+</g>
+<g fill="#a9b4bf" font-size="14" font-family="IBM Plex Mono, monospace">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><text x="54" y="{{ g.ty }}" text-anchor="end">{{ g.label }}</text></sc-for>
+<sc-for list="{{ xgrid }}" as="g" hint-placeholder-count="6"><text x="{{ g.x }}" y="436" text-anchor="middle">{{ g.label }}</text></sc-for>
+<text x="64" y="22">{{ unitName }}</text>
+</g>
+<rect x="{{ gapX }}" y="40" width="{{ gapW }}" height="370" fill="#ff7a59" fill-opacity="0.16"></rect>
+<text x="{{ gapT }}" y="{{ gapTY }}" text-anchor="{{ gapA }}" fill="#ff9d85" font-size="14" font-family="IBM Plex Sans, sans-serif" font-weight="600">{{ gapLabel }}</text>
+<sc-if value="{{ band }}" hint-placeholder-val="{{ true }}">
+<path d="{{ bandPath }}" fill="url(#heat)" fill-opacity="0.6"></path>
+<path d="{{ avgPath }}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
+</sc-if>
+<sc-if value="{{ lines }}" hint-placeholder-val="{{ false }}">
+<path d="{{ maxPath }}" fill="none" stroke="#ff7a59" stroke-width="1.5"></path>
+<path d="{{ minPath }}" fill="none" stroke="#4aa8ff" stroke-width="1.5"></path>
+<path d="{{ avgPath }}" fill="none" stroke="#ffffff" stroke-width="1.8"></path>
+</sc-if>
+<g stroke="#a5d9ff" stroke-width="1.5" stroke-dasharray="5 4"><line x1="304" x2="304" y1="40" y2="410"></line><line x1="504" x2="504" y1="40" y2="410"></line></g>
+<g fill="#a5d9ff" font-size="15" font-family="IBM Plex Mono, monospace" font-weight="600"><text x="311" y="57">A</text><text x="511" y="57">B</text></g>
+<line x1="684" x2="684" y1="66" y2="410" stroke="#e8ecf0" stroke-width="1"></line>
+<rect x="684" y="46" width="126" height="26" rx="3" fill="#e8ecf0"></rect>
+<text x="693" y="64" fill="#14171b" font-size="14" font-family="IBM Plex Sans, sans-serif">Load connected</text>
+</svg>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: 'IBM Plex Mono', monospace; color: #a5d9ff">
+<span>A {{ curA }}</span><span>B {{ curB }}</span><span>Difference {{ curD }}</span><span>Time between 2 min 00 s</span>
+<span style="margin-left: auto; font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; color: #a9b4bf">Scroll to zoom, drag to move, double-click to fit</span>
+</div>
+<section aria-label="Events and readings" style="border-top: 1px solid #2c323a; padding-top: 10px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px">
+<button type="button" onClick="{{ showEv }}" aria-pressed="{{ evOn }}" style="min-height: 44px; padding: 0; border: 0; border-bottom: 2px solid {{ evLine }}; background: transparent; color: #e8ecf0; font: inherit; font-weight: 600">Events</button>
+<button type="button" onClick="{{ showRd }}" aria-pressed="{{ rdOn }}" style="min-height: 44px; padding: 0; border: 0; border-bottom: 2px solid {{ rdLine }}; background: transparent; color: #e8ecf0; font: inherit; font-weight: 600">All readings</button>
+<span style="margin-left: auto; color: #a9b4bf; font-size: 14px">Live view gets 4 readings a second. Shorter spikes only show in the meter's own log.</span>
+</div>
+<sc-if value="{{ evOn }}" hint-placeholder-val="{{ true }}">
+<table class="ev" style="width: 100%; text-align: left">
+<tbody>
+<tr><td style="width: 14%; padding: 9px 0; border-bottom: 1px solid #2c323a; font-family: 'IBM Plex Mono', monospace">{{ g1 }}</td><td style="width: 22%; padding: 9px 0; border-bottom: 1px solid #2c323a; color: #ff9d85">No reading</td><td style="width: 64%; padding: 9px 0; border-bottom: 1px solid #2c323a">{{ g3 }}</td></tr>
+<tr><td style="padding: 9px 0; border-bottom: 1px solid #2c323a; font-family: 'IBM Plex Mono', monospace">20:36:12</td><td style="padding: 9px 0; border-bottom: 1px solid #2c323a">Note</td><td style="padding: 9px 0; border-bottom: 1px solid #2c323a">Load connected</td></tr>
+<tr><td style="padding: 9px 0; border-bottom: 1px solid #2c323a; font-family: 'IBM Plex Mono', monospace">20:35:25</td><td style="padding: 9px 0; border-bottom: 1px solid #2c323a; color: #ffc53d">New maximum</td><td style="padding: 9px 0; border-bottom: 1px solid #2c323a">{{ max }}, seen in one reading</td></tr>
+</tbody>
+</table>
+</sc-if>
+<sc-if value="{{ rdOn }}" hint-placeholder-val="{{ false }}">
+<table class="ev" style="width: 100%; text-align: left; font-family: 'IBM Plex Mono', monospace">
+<tbody>
+<tr><td style="width: 24%; padding: 9px 0; border-bottom: 1px solid #2c323a">20:40:00.00</td><td style="width: 76%; padding: 9px 0; border-bottom: 1px solid #2c323a">{{ r1 }}</td></tr>
+<tr><td style="padding: 9px 0; border-bottom: 1px solid #2c323a">20:39:59.75</td><td style="padding: 9px 0; border-bottom: 1px solid #2c323a">{{ r2 }}</td></tr>
+<tr><td style="padding: 9px 0; border-bottom: 1px solid #2c323a">20:39:59.50</td><td style="padding: 9px 0; border-bottom: 1px solid #2c323a">{{ r3 }}</td></tr>
+</tbody>
+</table>
+</sc-if>
+</section>
+<div style="margin-top: auto; color: #a9b4bf; font-size: 14px">Mockup with sample data</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"signal":{"editor":"enum","options":["ok","lost"],"default":"ok"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const lost = (this.props.signal ?? 'ok') === 'lost';
+const amps = st.amps === true;
+const factor = st.factor ?? '100', cunit = st.cunit ?? 'mA';
+const K = Number(factor) > 0 ? Number(factor) : 1;
+const conv = (v) => (amps ? v * K : v);
+const num = (v) => { const c = conv(v); return amps ? c.toFixed(Math.max(0, Math.min(6, 3 - Math.floor(Math.log10(K) + 1e-9)))) : c.toFixed(3); };
+const unit = amps ? cunit : 'mV DC';
+const full = (v) => num(v) + ' ' + (amps ? cunit : 'mV');
+const seg = (on) => ({ on, bg: on ? '#2c323a' : 'transparent', line: on ? '#ffffff' : '#46505b' });
+const span = st.span || '10 min', style = st.style || 'Band';
+const spans = ['1 min', '10 min', '1 hour', '8 hours', 'All'].map((label) => ({ label, ...seg(label === span), pick: () => this.setState({ span: label }) }));
+const styles = ['Band', '3 lines'].map((label) => ({ label, ...seg(label === style), pick: () => this.setState({ style: label }) }));
+const X = (t) => 64 + t * 1000, Y = (v) => 410 - (v / 0.4) * 370;
+const ygrid = [0, 0.1, 0.2, 0.3, 0.4].map((v) => ({ y: Y(v), ty: Y(v) + 5, label: amps ? conv(v).toFixed(K * 0.4 >= 10 ? 0 : 2) : v.toFixed(1) }));
+const xgrid = ['20:30', '20:32', '20:34', '20:36', '20:38', '20:40'].map((label, i) => ({ label, x: X(i / 5) }));
+const N = 240, runs = [[]];
+for (let i = 0; i < N; i++) {
+const t = (i + 0.5) / N;
+if ((t > 0.8333 && t < 0.8583) || (lost && t > 0.9767)) { if (runs[runs.length - 1].length) runs.push([]); continue; }
+const hi = (t > 0.14 && t < 0.38) || (t > 0.62 && t < 0.72) || t > 0.88;
+const a = (hi ? 0.271 : 0.1) + 0.0025 * Math.sin(i * 1.3), w = 0.008 + 0.004 * Math.abs(Math.sin(i * 2.7));
+const spike = i === 130;
+runs[runs.length - 1].push({ x: X(t).toFixed(1), a: spike ? 0.125 : a, hi: spike ? 0.352 : a + w, lo: a - w });
+}
+const pl = (k) => runs.filter((r) => r.length).map((r) => 'M' + r.map((p) => p.x + ' ' + Y(p[k]).toFixed(1)).join('L')).join('');
+const bandPath = runs.filter((r) => r.length).map((r) => 'M' + r.map((p) => p.x + ' ' + Y(p.hi).toFixed(1)).join('L') + 'L' + r.slice().reverse().map((p) => p.x + ' ' + Y(p.lo).toFixed(1)).join('L') + 'Z').join('');
+const events = st.tab !== 'rd';
+return {
+ok: !lost, lost, now: num(0.271), nowFull: full(0.271), unitName: unit,
+isV: !amps, isA: amps, vBg: seg(!amps).bg, vLine: seg(!amps).line, aBg: seg(amps).bg, aLine: seg(amps).line,
+pickV: () => this.setState({ amps: false }), pickA: () => this.setState({ amps: true }),
+factor, cunit, setFactor: (e) => this.setState({ factor: e.target.value }), setUnit: (e) => this.setState({ cunit: e.target.value }),
+max: full(0.352), avg: full(0.18), min: full(0.088),
+spans, styles, band: style === 'Band', lines: style !== 'Band', ygrid, xgrid,
+bandPath, avgPath: pl('a'), maxPath: pl('hi'), minPath: pl('lo'),
+gapX: lost ? X(0.9767) : X(0.8333), gapW: lost ? 23.3 : 25, gapT: lost ? 1062 : X(0.8458), gapTY: 32, gapA: lost ? 'end' : 'middle', gapLabel: lost ? 'No reading, 14 s so far' : 'No reading, 15 s',
+curA: full(0.271), curB: full(0.1), curD: full(0.171),
+evOn: events, rdOn: !events, evLine: events ? '#ffc53d' : 'transparent', rdLine: events ? 'transparent' : '#ffc53d',
+showEv: () => this.setState({ tab: 'ev' }), showRd: () => this.setState({ tab: 'rd' }),
+g1: lost ? '20:39:46' : '20:38:20', g3: lost ? '14 s so far, still trying the meter' : 'Gap of 15 s, left blank in the plot and the CSV', count: lost ? '2,284' : '2,340',
+r1: full(0.271), r2: full(0.273), r3: full(0.27)
+};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terminal view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#0d0f12}
+a{color:#c9d1da}a:hover{color:#ffffff}
+.rd{border-collapse:separate;border-spacing:0;overflow:clip}
+</style>
+</helmet>
+<div style="min-height: 900px; box-sizing: border-box; padding: 24px 20px 16px; background: #0d0f12; color: #d5dce3; font-family: 'IBM Plex Mono', monospace; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column; gap: 22px">
+<section aria-label="Live plot" style="position: relative; border: 1px solid #4a6b86; border-radius: 8px; padding: 26px 16px 12px">
+<div style="position: absolute; top: -13px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px">
+<h1 style="margin: 0; padding: 0 8px; background: #0d0f12; font-size: 16px; font-weight: 600; color: #ffffff"><span style="color: #ff7a59">1</span> live <span style="font-weight: 400; color: #a9b4bf">mV DC</span></h1>
+<span style="padding: 0 8px; background: #0d0f12"><span style="color: #ff7a59">-</span> 10 min <span style="color: #ff7a59">+</span></span>
+<span style="padding: 0 8px; background: #0d0f12">every 0.25 s</span>
+<span style="padding: 0 8px; background: #0d0f12">20:40:00</span>
+</div>
+<svg viewBox="0 0 1370 440" role="img" aria-label="Sample dot plot over ten minutes, colored from blue at low values to red at high values, with a blank gap marked no reading" style="display: block; width: 100%; height: auto">
+<g fill="#a9b4bf" font-size="16" font-family="IBM Plex Mono, monospace">
+<sc-for list="{{ ylab }}" as="g" hint-placeholder-count="5"><text x="38" y="{{ g.y }}" text-anchor="end">{{ g.label }}</text></sc-for>
+<sc-for list="{{ xlab }}" as="g" hint-placeholder-count="6"><text x="{{ g.x }}" y="432" text-anchor="{{ g.anchor }}">{{ g.label }}</text></sc-for>
+</g>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="24"><path d="{{ r.d }}" fill="none" stroke="{{ r.color }}" stroke-width="4" stroke-linecap="round"></path></sc-for>
+<g font-size="16" font-family="IBM Plex Mono, monospace">
+<text x="1167" y="196" text-anchor="middle" fill="#ff9d85">no</text><text x="1167" y="218" text-anchor="middle" fill="#ff9d85">data</text><text x="1167" y="240" text-anchor="middle" fill="#ff9d85">15 s</text>
+<text x="868" y="22" fill="#ffffff">▼ load connected</text>
+</g>
+</svg>
+</section>
+<div style="flex: 1; display: flex; flex-wrap: wrap; gap: 22px 16px">
+<section aria-label="Reading" style="position: relative; flex: 1 1 360px; box-sizing: border-box; border: 1px solid #8a7434; border-radius: 8px; padding: 24px 18px 16px">
+<h2 style="position: absolute; top: -13px; left: 16px; margin: 0; padding: 0 8px; background: #0d0f12; font-size: 16px; font-weight: 600; color: #ffffff"><span style="color: #ff7a59">2</span> reading</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px"><span style="font-size: 50px; line-height: 1.1; font-weight: 600; color: #ffc53d">0.271</span><span style="font-size: 20px">mV DC</span></div>
+<div style="margin-top: 14px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 14px">
+<span>max</span><svg viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 14px"><defs><linearGradient id="tm" gradientUnits="userSpaceOnUse" x1="0" x2="200" y1="0" y2="0"><stop offset="0" stop-color="#2f7fd6"></stop><stop offset="0.3" stop-color="#4fb8d8"></stop><stop offset="0.62" stop-color="#ffc53d"></stop><stop offset="0.9" stop-color="#ff5a3c"></stop></linearGradient></defs><line x1="0" x2="200" y1="7" y2="7" stroke="#2a3038" stroke-width="14" stroke-dasharray="4 2"></line><line x1="0" x2="176" y1="7" y2="7" stroke="url(#tm)" stroke-width="14" stroke-dasharray="4 2"></line></svg><span>0.352</span>
+<span>avg</span><svg viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 14px"><line x1="0" x2="200" y1="7" y2="7" stroke="#2a3038" stroke-width="14" stroke-dasharray="4 2"></line><line x1="0" x2="90" y1="7" y2="7" stroke="url(#tm)" stroke-width="14" stroke-dasharray="4 2"></line></svg><span>0.180</span>
+<span>min</span><svg viewBox="0 0 200 14" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 14px"><line x1="0" x2="200" y1="7" y2="7" stroke="#2a3038" stroke-width="14" stroke-dasharray="4 2"></line><line x1="0" x2="44" y1="7" y2="7" stroke="url(#tm)" stroke-width="14" stroke-dasharray="4 2"></line></svg><span>0.088</span>
+</div>
+<div style="margin-top: 14px; color: #a9b4bf">as measured</div>
+</section>
+<section aria-label="Events" style="position: relative; flex: 1 1 400px; box-sizing: border-box; border: 1px solid #8a4f42; border-radius: 8px; padding: 24px 18px 16px">
+<h2 style="position: absolute; top: -13px; left: 16px; margin: 0; padding: 0 8px; background: #0d0f12; font-size: 16px; font-weight: 600; color: #ffffff"><span style="color: #ff7a59">3</span> events</h2>
+<div style="display: grid; grid-template-columns: auto 1fr; gap: 6px 18px">
+<span style="color: #a9b4bf">20:38:20</span><span style="color: #ff9d85">no reading, 15 s</span>
+<span style="color: #a9b4bf">20:36:12</span><span style="color: #ffffff">note: load connected</span>
+<span style="color: #a9b4bf">20:35:25</span><span style="color: #ffc53d">new max 0.352 mV</span>
+</div>
+<div style="margin-top: 22px; display: grid; grid-template-columns: auto 1fr; gap: 6px 18px">
+<span style="color: #a9b4bf">recording</span><span><span aria-hidden="true" style="color: #ff5a3c">●</span> 00:10:00 of 08:00:00</span>
+<span style="color: #a9b4bf">saved</span><span>2,340 readings</span>
+<span style="color: #a9b4bf">file</span><span style="overflow-wrap: anywhere">fluke189-live.csv</span>
+</div>
+</section>
+<section aria-label="Latest readings" style="position: relative; flex: 1 1 360px; box-sizing: border-box; border: 1px solid #47765f; border-radius: 8px; padding: 24px 18px 16px">
+<h2 style="position: absolute; top: -13px; left: 16px; margin: 0; padding: 0 8px; background: #0d0f12; font-size: 16px; font-weight: 600; color: #ffffff"><span style="color: #ff7a59">4</span> readings</h2>
+<table class="rd" style="width: 100%; text-align: right">
+<thead><tr><th scope="col" style="width: 44%; padding: 0 0 6px; text-align: left; font-weight: 400; color: #a9b4bf">time</th><th scope="col" style="width: 28%; padding: 0 0 6px; font-weight: 400; color: #a9b4bf">mV</th><th scope="col" style="width: 28%; padding: 0 0 6px; font-weight: 400; color: #a9b4bf">mA</th></tr></thead>
+<tbody>
+<tr><td style="padding: 2px 0; text-align: left">20:40:00.00</td><td style="padding: 2px 0; color: #ffc53d">0.271</td><td style="padding: 2px 0">27.1</td></tr>
+<tr><td style="padding: 2px 0; text-align: left">20:39:59.75</td><td style="padding: 2px 0; color: #ffc53d">0.273</td><td style="padding: 2px 0">27.3</td></tr>
+<tr><td style="padding: 2px 0; text-align: left">20:39:59.50</td><td style="padding: 2px 0; color: #ffc53d">0.270</td><td style="padding: 2px 0">27.0</td></tr>
+<tr><td style="padding: 2px 0; text-align: left">20:39:59.25</td><td style="padding: 2px 0; color: #ffc53d">0.272</td><td style="padding: 2px 0">27.2</td></tr>
+<tr><td style="padding: 2px 0; text-align: left">20:39:59.00</td><td style="padding: 2px 0; color: #ffc53d">0.269</td><td style="padding: 2px 0">26.9</td></tr>
+</tbody>
+</table>
+</section>
+</div>
+<footer style="display: flex; flex-wrap: wrap; gap: 4px 26px">
+<span><span style="color: #ff7a59">r</span> record</span><span><span style="color: #ff7a59">p</span> pause</span><span><span style="color: #ff7a59">u</span> convert</span><span><span style="color: #ff7a59">c</span> cursors</span><span><span style="color: #ff7a59">n</span> note</span><span><span style="color: #ff7a59">l</span> get meter log</span><span><span style="color: #ff7a59">o</span> overlay</span><span><span style="color: #ff7a59">1-4</span> show or hide a box</span><span><span style="color: #ff7a59">q</span> quit</span>
+<span style="margin-left: auto; color: #a9b4bf">mockup, sample data</span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const x0 = 56, cols = 218, rowsN = 64, step = 6, base = 404;
+const stops = [[0, [47, 127, 214]], [0.3, [79, 184, 216]], [0.62, [255, 197, 61]], [0.9, [255, 90, 60]], [1, [255, 90, 60]]];
+const color = (f) => { let i = 0; while (i < stops.length - 2 && f > stops[i + 1][0]) i++; const [a, ca] = stops[i], [b, cb] = stops[i + 1], k = (f - a) / (b - a); return 'rgb(' + ca.map((c, j) => Math.round(c + (cb[j] - c) * k)).join(',') + ')'; };
+const d = Array.from({ length: rowsN }, () => '');
+for (let i = 0; i < cols; i++) {
+const t = (i + 0.5) / cols;
+if (t > 0.8333 && t < 0.8583) continue;
+const hi = (t > 0.14 && t < 0.38) || (t > 0.62 && t < 0.72) || t > 0.88;
+const top = (hi ? 0.271 : 0.1) + 0.008 * Math.abs(Math.sin(i * 2.7));
+const n = Math.round(((i === 118 ? 0.352 : top) / 0.4) * rowsN);
+for (let r = 0; r < n; r++) d[r] += 'M' + (x0 + i * step) + ' ' + (base - r * step) + 'h0';
+}
+return {
+rows: d.map((p, r) => ({ d: p || 'M-9 -9h0', color: color(r / rowsN) })),
+ylab: [0, 0.1, 0.2, 0.3, 0.4].map((v) => ({ y: base + 5 - (v / 0.4) * (rowsN - 1) * step, label: v.toFixed(1) })),
+xlab: ['20:30', '20:32', '20:34', '20:36', '20:38', '20:40'].map((label, i) => ({ label, x: x0 + (i / 5) * (cols * step), anchor: i === 0 ? 'start' : i === 5 ? 'end' : 'middle' }))
+};
+}
+}
+</script>
+</body>
+</html>

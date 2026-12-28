@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saved log view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#14171b}
+a{color:#c9d1da}a:hover{color:#ffffff}
+</style>
+</helmet>
+<div style="min-height: 900px; box-sizing: border-box; background: #14171b; color: #e8ecf0; font-family: 'IBM Plex Sans', sans-serif; font-size: 15px; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid #2c323a">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Fluke 189</h1>
+<nav aria-label="Views" style="display: flex; gap: 4px">
+<a href="Main.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Live</a>
+<a href="SavedLog.dc.html" aria-current="page" style="padding: 12px 18px; border-radius: 6px; background: #2c323a; color: #ffffff; font-weight: 500; text-decoration: none">Saved log</a>
+<a href="Compare.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Compare</a>
+</nav>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px">
+<span style="display: flex; align-items: center; gap: 8px; color: #c9d1da"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #6cc4ff"></span>Connected on /dev/ttyUSB0</span>
+<button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Disconnect</button>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 290px; box-sizing: border-box; padding: 24px; border-right: 1px solid #2c323a; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<button type="button" style="min-height: 48px; border: 0; border-radius: 6px; background: #ffc53d; color: #14171b; font: inherit; font-weight: 600">Download from meter</button>
+<button type="button" style="min-height: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Open a saved file</button>
+</div>
+<div style="display: grid; grid-template-columns: 1fr auto; gap: 10px 16px">
+<span style="color: #a9b4bf">Records</span><span style="text-align: right; font-family: 'IBM Plex Mono', monospace">50 of 995</span>
+<span style="color: #a9b4bf">Started</span><span style="text-align: right; font-family: 'IBM Plex Mono', monospace">Dec 28, 12:10</span>
+<span style="color: #a9b4bf">Ended</span><span style="text-align: right; font-family: 'IBM Plex Mono', monospace">Dec 28, 13:00</span>
+<span style="color: #a9b4bf">Maximum</span><span style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: #ff9d85">0.352 mV</span>
+<span style="color: #a9b4bf">Minimum</span><span style="text-align: right; font-family: 'IBM Plex Mono', monospace; color: #7cc7ff">0.093 mV</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<label for="unit" style="color: #a9b4bf">Meter was measuring</label>
+<select id="unit" style="min-height: 44px; padding: 0 12px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>Millivolts DC</option><option>Volts DC</option><option>Volts AC</option><option>Amps DC</option><option>Amps AC</option><option>Ohms</option><option>Capacitance</option><option>Frequency</option><option>Temperature</option></select>
+</div>
+<div style="margin-top: auto; line-height: 1.5">
+<div style="font-weight: 600">Clear memory on the meter</div>
+<p style="margin: 6px 0 0; color: #a9b4bf">This app only reads. Once your file looks right, turn the dial to VIEW MEM and press the blue CLEAR MEM button.</p>
+</div>
+</aside>
+<main style="flex: 999 1 620px; min-width: 0; box-sizing: border-box; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px">
+<div role="group" aria-label="Show on the plot" style="display: flex; flex-wrap: wrap; gap: 4px">
+<sc-for list="{{ layers }}" as="s" hint-placeholder-count="3">
+<button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="min-height: 44px; padding: 0 14px; border: 1px solid {{ s.line }}; border-radius: 6px; background: {{ s.bg }}; color: #e8ecf0; font: inherit; display: flex; align-items: center; gap: 9px"><svg width="22" height="12" aria-hidden="true"><line x1="0" x2="22" y1="6" y2="6" stroke="{{ s.color }}" stroke-width="{{ s.w }}" stroke-dasharray="{{ s.dash }}"></line></svg>{{ s.label }}</button>
+</sc-for>
+</div>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px">
+<button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Add note</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Export CSV</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Save image</button>
+</div>
+</div>
+<svg viewBox="0 0 1090 550" role="img" aria-label="Sample plot of a meter log as a colored minimum to maximum band with its average, the live recording of the same period, and a dashed earlier recording. One spike appears only in the meter log." style="width: 100%; height: auto; background: #1a1e23; border-radius: 6px">
+<defs>
+<linearGradient id="heatlog" gradientUnits="userSpaceOnUse" x1="0" y1="500" x2="0" y2="40"><stop offset="0" stop-color="#2f7fd6"></stop><stop offset="0.3" stop-color="#4fb8d8"></stop><stop offset="0.62" stop-color="#ffc53d"></stop><stop offset="0.9" stop-color="#ff5a3c"></stop></linearGradient>
+</defs>
+<g stroke="#2f363f" stroke-width="1">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><line x1="64" x2="1064" y1="{{ g.y }}" y2="{{ g.y }}"></line></sc-for>
+<sc-for list="{{ xgrid }}" as="g" hint-placeholder-count="6"><line x1="{{ g.x }}" x2="{{ g.x }}" y1="40" y2="500"></line></sc-for>
+</g>
+<g fill="#a9b4bf" font-size="14" font-family="IBM Plex Mono, monospace">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><text x="54" y="{{ g.ty }}" text-anchor="end">{{ g.label }}</text></sc-for>
+<sc-for list="{{ xgrid }}" as="g" hint-placeholder-count="6"><text x="{{ g.x }}" y="526" text-anchor="middle">{{ g.label }}</text></sc-for>
+<text x="64" y="22">mV DC</text>
+</g>
+<sc-if value="{{ onMeter }}" hint-placeholder-val="{{ true }}">
+<path d="{{ band }}" fill="url(#heatlog)" fill-opacity="0.6"></path>
+<path d="{{ avg }}" fill="none" stroke="#ffffff" stroke-width="1.8"></path>
+<text x="640" y="116" fill="#ffffff" font-size="15" font-family="IBM Plex Sans, sans-serif" font-weight="600">Only the meter caught this</text>
+<text x="640" y="137" fill="#c9d1da" font-size="14" font-family="IBM Plex Mono, monospace">max 0.352 mV</text>
+</sc-if>
+<sc-if value="{{ onOld }}" hint-placeholder-val="{{ true }}"><path d="{{ old }}" fill="none" stroke="#b9a3ff" stroke-width="1.8" stroke-dasharray="7 5"></path></sc-if>
+<sc-if value="{{ onLive }}" hint-placeholder-val="{{ true }}"><path d="{{ live }}" fill="none" stroke="#7fe0a0" stroke-width="1.4"></path></sc-if>
+<line x1="614" x2="614" y1="40" y2="500" stroke="#e8ecf0" stroke-width="1.2" stroke-dasharray="5 4"></line>
+</svg>
+<div style="display: {{ shiftRow }}; flex-wrap: wrap; align-items: center; gap: 10px 14px">
+<label for="shift" style="color: #b9a3ff">Shift earlier recording</label>
+<button type="button" onClick="{{ left }}" aria-label="Shift earlier by 6 seconds" style="min-height: 44px; min-width: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">−</button>
+<input id="shift" type="range" min="-20" max="20" step="0.1" value="{{ shift }}" onChange="{{ setShift }}" style="flex: 1 1 220px; min-width: 160px; height: 44px; accent-color: #b9a3ff">
+<button type="button" onClick="{{ right }}" aria-label="Shift later by 6 seconds" style="min-height: 44px; min-width: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">+</button>
+<span style="min-width: 86px; font-family: 'IBM Plex Mono', monospace">{{ shiftText }}</span>
+<button type="button" onClick="{{ auto }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #b9a3ff; border-radius: 6px; background: transparent; color: #cdbcff; font: inherit; font-weight: 600">Auto align</button>
+<span style="min-width: 140px; color: #c9d1da">{{ matchText }}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: 'IBM Plex Mono', monospace">
+<span>Record 28</span><span>12:37</span><span>Min 0.094</span><span>Avg 0.112</span><span>Max 0.352 mV</span><span>300 readings</span>
+<span style="margin-left: auto; font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; color: #a9b4bf">Point at the plot to read any record</span>
+</div>
+<div style="margin-top: auto; color: #a9b4bf; font-size: 14px">Mockup with sample data</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const on = { meter: st.meter !== false, live: st.live !== false, old: st.old !== false };
+const mk = (key, label, color, w, dash) => ({ label, color, w, dash, on: on[key], bg: on[key] ? '#2c323a' : 'transparent', line: on[key] ? '#ffffff' : '#46505b', pick: () => this.setState({ [key]: !on[key] }) });
+const X = (i) => 64 + i * 20, Y = (v) => 500 - (v / 0.4) * 460;
+const p = (x, v) => X(x).toFixed(1) + ' ' + Y(v).toFixed(1);
+const isHi = (m) => (m >= 7 && m < 19) || (m >= 32 && m < 37) || m >= 44;
+const top = [], low = [], avg = [], live = [], old = [];
+for (let i = 0; i < 50; i++) {
+const hi = isHi(i), w = 0.004 * Math.sin(i * 1.9);
+let mx = (hi ? 0.283 : 0.112) + w, mn = (hi ? 0.257 : 0.096) + w / 2, av = (hi ? 0.27 : 0.103) + w / 2;
+if (i === 27) { mx = 0.352; mn = 0.094; av = 0.112; }
+if (i === 35) mn = 0.093;
+top.push(p(i, mx), p(i + 1, mx)); low.unshift(p(i + 1, mn), p(i, mn)); avg.push(p(i, av), p(i + 1, av));
+}
+for (let j = 0; j <= 500; j++) { const m = j / 10; live.push(p(m, (isHi(m) ? 0.27 : 0.102) + 0.004 * Math.sin(j * 1.7))); }
+const A = [], B = [];
+for (let j = 0; j <= 500; j++) { const m = j / 10; A.push((isHi(m) ? 0.27 : 0.102) + 0.004 * Math.sin(j * 1.7)); B.push((isHi(m + 6.4) && m + 6.4 < 50 ? 0.208 : 0.062) + 0.003 * Math.sin(j * 2.1)); }
+const corr = (L) => { let n = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0; for (let i = Math.max(0, L); i <= Math.min(500, 500 + L); i++) { const a = A[i], b = B[i - L]; n++; sa += a; sb += b; aa += a * a; bb += b * b; ab += a * b; } return (ab - (sa * sb) / n) / Math.sqrt((aa - (sa * sa) / n) * (bb - (sb * sb) / n)); };
+if (this.lag === undefined) { let bs = -9; for (let L = -200; L <= 200; L++) { const c = corr(L) - 0.0005 * Math.abs(L); if (c > bs) { bs = c; this.lag = L; } } }
+const L = st.shift ?? this.lag, set = (v) => this.setState({ shift: Math.max(-200, Math.min(200, Math.round(v))) });
+for (let j = 0; j <= 500; j++) { const k = j + L; if (k >= 0 && k <= 500) old.push(p(k / 10, B[j])); }
+return {
+layers: [mk('meter', 'Meter log', '#ffc53d', 8, 'none'), mk('live', 'Live recording', '#7fe0a0', 2.5, 'none'), mk('old', 'Earlier recording', '#b9a3ff', 2.5, '6 4')],
+shiftRow: on.old ? 'flex' : 'none', shift: String(L / 10), shiftText: (L > 0 ? '+' : L < 0 ? '−' : '') + Math.abs(L / 10).toFixed(1) + ' min', matchText: 'Pattern match ' + Math.max(0, corr(L) * 100).toFixed(0) + '%',
+setShift: (e) => set(Number(e.target.value) * 10), left: () => set(L - 1), right: () => set(L + 1), auto: () => set(this.lag),
+onMeter: on.meter, onLive: on.live, onOld: on.old,
+ygrid: [0, 0.1, 0.2, 0.3, 0.4].map((v) => ({ y: Y(v), ty: Y(v) + 5, label: v.toFixed(1) })),
+xgrid: ['12:10', '12:20', '12:30', '12:40', '12:50', '13:00'].map((label, i) => ({ label, x: 64 + i * 200 })),
+band: 'M' + top.concat(low).join('L') + 'Z', avg: 'M' + avg.join('L'), live: 'M' + live.join('L'), old: 'M' + old.join('L')
+};
+}
+}
+</script>
+</body>
+</html>
