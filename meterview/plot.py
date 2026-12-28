@@ -11,6 +11,14 @@ from . import theme
 pg.setConfigOptions(antialias=True, background=theme.PLOT, foreground=theme.SOFT)
 
 NOTE_REACH = 9            # pixels from a note's line where its text shows
+LABEL_SPACE = 8           # pixels kept free between the labels above the plot
+
+
+def gap_text(texts: list[str]) -> str:
+    """'No reading, 3 s' and 'No reading, 9 s' share one label: 'No reading, 3 s + 9 s'."""
+    if len(texts) > 3:
+        return f"No reading, {len(texts)} times"
+    return " + ".join([texts[0]] + [text.removeprefix("No reading, ") for text in texts[1:]])
 
 
 class ValueAxis(pg.AxisItem):
@@ -99,7 +107,7 @@ class TrendPlot(pg.PlotWidget):
         self.unit = pg.LabelItem(justify="left", color=theme.SOFT)
         self.unit.setParentItem(self.getPlotItem())
         self.unit.setPos(76, 2)
-        self.gaps, self.notes = [], []
+        self.gaps, self.gap_labels, self.notes = [], [], []
         self.pointer = None                      # where the mouse is, in scene pixels
         self.scene().sigMouseMoved.connect(self._point)
         self.cursors = []
@@ -152,26 +160,49 @@ class TrendPlot(pg.PlotWidget):
         """Shade each stretch without readings, and say how long the wide ones were."""
         while len(self.gaps) < len(gaps):
             region = pg.LinearRegionItem(movable=False, brush=QColor(255, 122, 89, 40), pen=pg.mkPen(None))
-            label = pg.TextItem(color=theme.RED, anchor=(0.5, 1))
             region.setZValue(-5)
             self.addItem(region)
-            label.setParentItem(self.getPlotItem())
-            self.gaps.append((region, label))
-        for i, (region, label) in enumerate(self.gaps):
+            self.gaps.append(region)
+        wide = []
+        for i, region in enumerate(self.gaps):
             shown = bool(i < len(gaps) and gaps[i][1] > start and gaps[i][0] < end)
             region.setVisible(shown)
-            wide = bool(shown and gaps[i][1] - gaps[i][0] > (end - start) * 0.012)
-            label.setVisible(wide)
             if shown:
-                region.setRegion(gaps[i][:2])
-            if wide:
-                a, b = max(gaps[i][0], start), min(gaps[i][1], end)
-                spot = self.view.mapViewToScene(QPointF((a + b) / 2, self.view.viewRange()[1][1]))
-                spot = self.getPlotItem().mapFromScene(spot)
-                label.setText(gaps[i][2])
-                half = label.boundingRect().width() / 2
-                box = self.view.geometry()
-                label.setPos(min(max(spot.x(), box.left() + half), box.right() - half), spot.y() + 2)
+                a, b, text = gaps[i]
+                region.setRegion((a, b))
+                if b - a > (end - start) * 0.012:
+                    wide.append((max(a, start), min(b, end), text))
+        self._label_gaps(wide)
+
+    def _label_gaps(self, wide):
+        """One label over each gap. Labels that would touch become one for all their gaps."""
+        item, (left, right), top = self.getPlotItem(), self.view.viewRange()[0], self.view.viewRange()[1][1]
+        corner = item.mapFromScene(self.view.mapViewToScene(QPointF(left, top)))
+        pixels = self.view.geometry().width() / (right - left)
+        low = self.unit.mapRectToParent(self.unit.itemRect()).right() + LABEL_SPACE      # clear of the unit
+        high = self.view.geometry().right()
+        placed = []                              # [first pixel, last pixel, texts, label's left, width]
+        for i, (a, b, text) in enumerate(wide):
+            if i == len(self.gap_labels):
+                label = pg.TextItem(color=theme.RED, anchor=(0, 1))
+                label.setParentItem(item)
+                self.gap_labels.append(label)
+            new = [corner.x() + (a - left) * pixels, corner.x() + (b - left) * pixels, [text]]
+            while True:
+                label = self.gap_labels[len(placed)]
+                label.setText(gap_text(new[2]))
+                width = label.boundingRect().width()
+                x = max(low, min((new[0] + new[1] - width) / 2, high - width))
+                if not placed or x >= placed[-1][3] + placed[-1][4] + LABEL_SPACE:
+                    break
+                before = placed.pop()
+                new = [before[0], new[1], before[2] + new[2]]
+            placed.append([*new, x, width])
+        for i, label in enumerate(self.gap_labels):
+            fits = bool(i < len(placed) and placed[i][3] + placed[i][4] <= high + 1)
+            label.setVisible(fits)
+            if fits:
+                label.setPos(placed[i][3], corner.y() + 2)
 
     def add_note(self, when: float, text: str):
         """Mark a moment with a thin line; its text shows only under the mouse."""
