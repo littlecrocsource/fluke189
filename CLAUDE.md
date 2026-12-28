@@ -20,6 +20,7 @@ reading (exact colors, sample math such as auto-align); they do not run on their
   Live, Saved log and Compare are approved as drawn.
 - The app only reads. Never send a command that changes the meter or clears its memory.
 - Never hide lost data: gaps stay blank and labeled, spikes survive thinning.
+- Never run git commands, not even `git status`: they can leave a lock that blocks the owner. He runs them. End each piece of work with a commit message and its files.
 - With every proposed commit message, give the exact `git add <files>`, new files included.
 - If the owner says something is not done, believe him over the commit log. Check it
   against the design and the tests.
