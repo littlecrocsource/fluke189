@@ -65,7 +65,10 @@ def read_meter(ser):
     """Ask for the displayed reading. None if the meter is busy or silent."""
     ser.reset_input_buffer()
     ser.write(b"QM\r")
-    if ser.read_until(b"\r") != b"0\r":
+    line = ser.read_until(b"\r")
+    if line == b"QM\r":                # the cable's own light reflected back
+        line = ser.read_until(b"\r")
+    if line != b"0\r":
         return None
     text = ser.read_until(b"\r").decode("ascii", "replace").strip()
     return parse_reading(text[3:]) if text.startswith("QM,") else None
@@ -227,7 +230,7 @@ def query(ser, cmd, idle=1.5):
             buf += chunk
             last = time.monotonic()
     ser.timeout = 1
-    return buf
+    return buf.removeprefix(cmd.encode() + b"\r")      # the cable's own light reflected back
 
 
 def number(raw):
@@ -236,6 +239,7 @@ def number(raw):
 
 
 def decode_log(reply):
+    reply = reply.removeprefix(b"QD 2\r")              # an echo, in files saved before this was handled
     if reply[:2] == b"5\r":
         sys.exit("The meter says its logging memory is empty.")
     if not reply.startswith(b"0\rQD,"):
