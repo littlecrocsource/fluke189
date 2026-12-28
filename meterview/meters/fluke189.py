@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import math
 import re
+import struct
 import time
 
-from .base import PREFIX, SETTLING, Meter, Reading
+from .base import PREFIX, SETTLING, Log, LogRecord, Meter, Reading
 
 # Unit text from the meter, and what the app shows. The first match wins.
 UNITS = [
@@ -21,6 +22,13 @@ OVER = re.compile(r"\s*[-+]?\s*(?:out of range\.?|ol\b)\s*(.*?)\s*$", re.I)
 # changes it still sends the previous number, then a false "Out of range".
 SETTLE = 0.6
 BRIEF_OVERLOAD = 0.5      # a range change also flashes "Out of range" this long
+
+# The logging memory, see docs/protocol.md
+LOG_HEADER = 18
+# start, decimals, prefix, min, max, sum, samples, status, unknown, end
+LOG_RECORD = struct.Struct("<IbbIIqIBBI")
+LOG_PREFIX = {-3: "n", -2: "u", -1: "m", 0: "", 1: "k", 2: "M"}
+LAST_RECORD = 0x80        # this bit of the status marks the end of the log
 
 
 def ask(port, command: bytes) -> bytes | None:
@@ -56,6 +64,38 @@ def parse(text: str) -> Reading | None:
     number, name = found.groups()
     prefix, unit = split_unit(name)
     return Reading(float(number) * PREFIX[prefix], unit, prefix, len(number.partition(".")[2]))
+
+
+def raw_number(raw: int) -> float:
+    """A signed number, or NaN for the 0x70...... codes, which mean overload."""
+    return math.nan if raw >> 24 == 0x70 else raw - (raw >> 31 << 32)
+
+
+def decode_log(reply: bytes) -> Log:
+    """The meter's reply to QD 2, or a file holding one. ValueError says what is wrong with it."""
+    reply = reply.removeprefix(b"QD 2\r")          # our own light reflected back, in some saved files
+    if reply.startswith(b"5\r"):
+        raise ValueError("The meter's logging memory is empty.")
+    body = reply.removeprefix(b"0\rQD,")
+    if len(body) == len(reply):
+        raise ValueError("This is not a Fluke 189 log.")
+    if len(body) < LOG_HEADER:
+        raise ValueError("The log is cut short: not even its header is complete.")
+    expected = int.from_bytes(body[:2], "little")
+    found = min(expected, (len(body) - LOG_HEADER) // LOG_RECORD.size)
+    records = []
+    for i in range(found):
+        start, decimals, power, low, high, total, samples, status, _, end = LOG_RECORD.unpack_from(
+            body, LOG_HEADER + i * LOG_RECORD.size)
+        if power not in LOG_PREFIX or not 0 <= decimals <= 9:
+            raise ValueError(f"Record {i + 1} of the log is damaged.")
+        prefix = LOG_PREFIX[power]
+        scale = PREFIX[prefix] / 10 ** decimals
+        low, high = raw_number(low), raw_number(high)
+        known = samples and not math.isnan(low + high)      # the sum means nothing after an overload
+        records.append(LogRecord(start / 10, end / 10, low * scale, total / samples * scale if known else math.nan,
+                                 high * scale, samples, prefix, decimals, status))
+    return Log(tuple(records), expected, bool(records and records[-1].status & LAST_RECORD))
 
 
 class Fluke189(Meter):

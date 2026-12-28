@@ -19,6 +19,32 @@ class Reading:
         return math.isnan(self.value)
 
 
+@dataclass(frozen=True)
+class LogRecord:
+    """One line of a meter's own log. NaN means overload."""
+    start: float          # seconds on the meter's clock
+    end: float
+    low: float            # in the base unit, like Reading.value
+    average: float
+    high: float
+    samples: int          # readings the meter took for this record
+    prefix: str = ""
+    decimals: int = 3
+    status: int = 0       # the meter's own code
+
+
+@dataclass(frozen=True)
+class Log:
+    """A meter's logging memory, decoded."""
+    records: tuple[LogRecord, ...]
+    expected: int         # how many records the meter said it has
+    ended: bool           # the meter's end mark is there
+
+    @property
+    def complete(self) -> bool:
+        return self.ended and len(self.records) == self.expected
+
+
 SETTLING = object()       # read() returns this while the meter is changing function or range
 
 
