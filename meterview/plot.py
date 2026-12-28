@@ -10,6 +10,8 @@ from . import theme
 
 pg.setConfigOptions(antialias=True, background=theme.PLOT, foreground=theme.SOFT)
 
+NOTE_REACH = 9            # pixels from a note's line where its text shows
+
 
 class ValueAxis(pg.AxisItem):
     """Shows values in the unit on the meter's display, such as mV."""
@@ -98,6 +100,8 @@ class TrendPlot(pg.PlotWidget):
         self.unit.setParentItem(self.getPlotItem())
         self.unit.setPos(76, 2)
         self.gaps, self.notes = [], []
+        self.pointer = None                      # where the mouse is, in scene pixels
+        self.scene().sigMouseMoved.connect(self._point)
         self.cursors = []
         for name in "AB":
             line = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen(theme.CURSOR, width=1.5, style=Qt.DashLine),
@@ -142,6 +146,7 @@ class TrendPlot(pg.PlotWidget):
             self.high.setData(x, high)
             self.low.setData(x, low)
         self.average.setData(x, avg)
+        self._show_note()                        # a live plot moves under a still mouse
 
     def draw_gaps(self, gaps, start, end):
         """Shade each stretch without readings, and say how long the wide ones were."""
@@ -169,10 +174,35 @@ class TrendPlot(pg.PlotWidget):
                 label.setPos(min(max(spot.x(), box.left() + half), box.right() - half), spot.y() + 2)
 
     def add_note(self, when: float, text: str):
-        line = pg.InfiniteLine(pos=when, angle=90, pen=pg.mkPen(theme.TEXT, width=1), label=text,
-                               labelOpts={"position": 0.9, "color": theme.BG, "fill": theme.TEXT, "anchors": [(0, 0.5), (0, 0.5)]})
+        """Mark a moment with a thin line; its text shows only under the mouse."""
+        line = pg.InfiniteLine(pos=when, angle=90, pen=pg.mkPen(theme.TEXT, width=1),
+                               label=text.replace("{", "{{").replace("}", "}}"),      # pyqtgraph formats it
+                               labelOpts={"position": 0.93, "color": theme.BG, "fill": theme.TEXT})
+        line.addMarker("v", position=1.0, size=14)
+        line.setZValue(10)
+        line.label.hide()
         self.addItem(line)
         self.notes.append(line)
+
+    def _point(self, spot):
+        self.pointer = spot
+        self._show_note()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._point(None)
+
+    def _show_note(self):
+        """Show the text of the note nearest the mouse, if one is within reach."""
+        near = None
+        if self.notes and self.pointer is not None and self.view.sceneBoundingRect().contains(self.pointer):
+            when, pixel = self.view.mapSceneToView(self.pointer).x(), self.view.viewPixelSize()[0]
+            near = min(self.notes, key=lambda line: abs(line.value() - when))
+            if abs(near.value() - when) > NOTE_REACH * pixel:
+                near = None
+        for line in self.notes:
+            if line.label.isVisible() != (line is near):
+                line.label.setVisible(line is near)
 
     def clear_marks(self):
         for line in self.notes:
