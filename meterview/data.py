@@ -1,0 +1,166 @@
+"""Readings in memory, thinning for the plot, and the CSV recorder."""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import math
+from pathlib import Path
+
+import numpy as np
+
+from .meters.base import PREFIX
+
+
+class Series:
+    """Times and values that grow, plus where readings stopped arriving."""
+
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.n = 0
+        self._t = np.empty(4096)
+        self._v = np.empty(4096)
+        self._b = np.empty(4096, dtype=bool)
+        self.gaps: list[tuple[float, float]] = []
+
+    @property
+    def t(self):
+        return self._t[: self.n]
+
+    @property
+    def v(self):
+        return self._v[: self.n]
+
+    @property
+    def after_gap(self):
+        return self._b[: self.n]
+
+    def append(self, t: float, v: float, gap: bool = False):
+        if self.n == len(self._t):
+            self._t = np.concatenate([self._t, np.empty(self.n)])
+            self._v = np.concatenate([self._v, np.empty(self.n)])
+            self._b = np.concatenate([self._b, np.empty(self.n, dtype=bool)])
+        if gap and self.n:
+            self.gaps.append((float(self._t[self.n - 1]), t))
+        self._t[self.n], self._v[self.n], self._b[self.n] = t, v, gap
+        self.n += 1
+
+    def nearest(self, when: float) -> int | None:
+        if not self.n:
+            return None
+        i = int(np.searchsorted(self.t, when))
+        if i == self.n or (i and when - self.t[i - 1] < self.t[i] - when):
+            i -= 1
+        return i
+
+    def thin(self, start: float, end: float, columns: int):
+        """Lowest, average and highest reading per plot column.
+
+        Nothing is dropped: a one-reading spike still sets its column's highest.
+        A NaN row is left wherever readings stopped, so no line crosses a gap.
+        """
+        a = max(0, int(np.searchsorted(self.t, start)) - 1)
+        b = min(self.n, int(np.searchsorted(self.t, end, side="right")) + 1)
+        t, v, brk = self.t[a:b], self.v[a:b], self.after_gap[a:b]
+        if not len(t):
+            return (np.empty(0),) * 4
+        width = max((end - start) / max(1, columns), 1e-6)
+        column = np.floor(t / width).astype(np.int64)      # fixed to the clock: no shimmer
+        first = np.flatnonzero(np.r_[True, np.diff(column) > 0])
+        good = ~np.isnan(v)
+        count = np.add.reduceat(good.astype(float), first)
+        lo, hi = np.fmin.reduceat(v, first), np.fmax.reduceat(v, first)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            avg = np.add.reduceat(np.where(good, v, 0.0), first) / count
+        x = np.add.reduceat(t, first) / np.diff(np.r_[first, len(t)])
+        split = np.flatnonzero(brk[first])
+        split = split[split > 0]
+        return tuple(np.insert(q, split, np.nan) for q in (x, lo, avg, hi))
+
+
+class Stats:
+    """Highest, average and lowest since the last reset."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.count, self.total, self.low, self.high = 0, 0.0, math.nan, math.nan
+
+    def add(self, value: float):
+        if math.isnan(value):
+            return
+        self.low = value if self.count == 0 else min(self.low, value)
+        self.high = value if self.count == 0 else max(self.high, value)
+        self.count += 1
+        self.total += value
+
+    @property
+    def average(self) -> float:
+        return self.total / self.count if self.count else math.nan
+
+
+class Conversion:
+    """'1 mV equals 100 mA': turns a clamp, shunt or probe reading into its real unit."""
+
+    def __init__(self, factor=1.0, unit="", source_prefix="", source_unit=""):
+        self.factor, self.unit = factor, unit
+        self.source_prefix, self.source_unit = source_prefix, source_unit
+
+    def applies(self, unit: str) -> bool:
+        return bool(self.unit) and unit == self.source_unit
+
+    def __call__(self, value):
+        return value / PREFIX[self.source_prefix] * self.factor
+
+    @property
+    def source_name(self) -> str:
+        return self.source_prefix + self.source_unit.split(" ")[0]
+
+
+class Recorder:
+    """Writes each reading as it arrives, so a crash loses nothing already read."""
+
+    HEADER = ["time", "elapsed_s", "value", "unit", "note"]
+
+    def __init__(self, folder: Path, name: str, conversion: Conversion | None = None):
+        folder.mkdir(parents=True, exist_ok=True)
+        self.started = dt.datetime.now()
+        base = folder / f"{name}-live-{self.started:%Y%m%d-%H%M%S}.csv"
+        self.path, extra = base, 2
+        while self.path.exists():
+            self.path = base.with_stem(f"{base.stem}-{extra}")
+            extra += 1
+        self.conversion = conversion
+        self.count = 0
+        self._file = open(self.path, "x", newline="", encoding="utf-8")
+        self._csv = csv.writer(self._file)
+        header = self.HEADER + (["converted", "converted_unit"] if conversion else [])
+        self._row(header)
+
+    def _row(self, cells):
+        self._csv.writerow(cells)
+        self._file.flush()
+
+    def _when(self, t: float):
+        stamp = dt.datetime.fromtimestamp(t)
+        return [stamp.isoformat(timespec="milliseconds"), f"{t - self.started.timestamp():.3f}"]
+
+    def add(self, t: float, value: float, unit: str):
+        text = "OL" if math.isnan(value) else f"{value:.9g}"
+        cells = [*self._when(t), text, unit, ""]
+        if self.conversion:
+            if self.conversion.applies(unit):
+                cells += ["OL" if math.isnan(value) else f"{self.conversion(value):.9g}", self.conversion.unit]
+            else:
+                cells += ["", ""]
+        self._row(cells)
+        self.count += 1
+
+    def note(self, t: float, text: str):
+        """A row with no value: a note, or the start of a gap."""
+        self._row([*self._when(t), "", "", text] + (["", ""] if self.conversion else []))
+
+    def close(self):
+        self._file.close()

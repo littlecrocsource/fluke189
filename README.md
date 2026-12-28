@@ -1,0 +1,41 @@
+# Meter trends
+
+Reads a Fluke 189 (or 187) over the IR port, plots it live and records it to CSV.
+It only reads. It never changes a setting or clears the meter's memory.
+
+    ./run.sh                            # finds the cable by itself
+    ./run.sh --port /dev/ttyUSB1        # or name it
+    ./run.sh --folder ~/somewhere       # recordings go to ./recordings otherwise
+
+The first run downloads its libraries into `.venv` and needs the internet.
+
+## Recordings
+
+One row per reading, written as it arrives:
+
+    time, elapsed_s, value, unit, note [, converted, converted_unit]
+
+Values are in base units (volts, not millivolts). `OL` is an overload. A row with
+no value is a note, or `no reading` where the meter stopped answering.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `meterview/meters/` | One file per meter. The 289 goes here later. |
+| `meterview/link.py` | Talks to the meter in the background and reconnects |
+| `meterview/data.py` | Readings in memory, plot thinning, CSV |
+| `meterview/plot.py`, `live.py`, `app.py` | Plot, Live screen, window |
+| `probe.py` | Shows the meter's raw replies in a terminal |
+| `docs/` | The meter's protocol and the approved design |
+| `hardware/` | The IR cable's board layout |
+| `fluke189.py` | Older command-line tool: check, live, download the log |
+| `tests/` | `.venv/bin/pip install pytest`, then `.venv/bin/python -m pytest` |
+
+No meter at hand? `python3 tests/fake189.py`, then `./run.sh --port /tmp/fake189`.
+
+## Built so far
+
+1. Live: works on a real 189
+2. Saved log (the meter's own memory): next
+3. Compare
