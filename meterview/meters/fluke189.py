@@ -89,8 +89,7 @@ class Fluke189(Meter):
         """Pass on real readings and hold back what the meter sends while it changes."""
         now = self.clock()
         if (got.prefix, got.unit) != self.shown:
-            if self.shown is not None:
-                self.steady_from = now + SETTLE
+            self.steady_from = now + SETTLE        # also right after connecting
             self.shown, self.over_since = (got.prefix, got.unit), None
         if "OFF" in got.unit or now < self.steady_from:
             return SETTLING

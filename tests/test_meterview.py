@@ -93,6 +93,16 @@ def test_turning_the_dial_makes_no_false_readings():
     assert len(got) > 0.8 * 1142                                   # and little is thrown away
 
 
+def test_the_first_reading_after_connecting_must_settle():
+    now = [100.0]
+    meter = Fluke189(clock=lambda: now[0])
+    assert meter.judge(parse("-0.00 Ohms")) is SETTLING
+    now[0] += 0.3
+    assert meter.judge(parse("+0.16 Ohms")) is SETTLING
+    now[0] += 0.4
+    assert meter.judge(parse("+0.16 Ohms")).value == 0.16
+
+
 def test_garbage_is_not_a_reading():
     assert parse("??") is None
 
