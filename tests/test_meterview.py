@@ -200,6 +200,7 @@ def test_whole_window(app, tmp_path):
 
     path = live.recorder.path
     live.toggle_recording()
+    assert live.rec_file.text().splitlines()[0] == path.name     # alone on its line
     rows = list(csv.DictReader(open(path, encoding="utf-8")))
     assert rows[0]["unit"] == "V DC" and float(rows[0]["converted"]) == pytest.approx(27.1)
     notes = [r["note"] for r in rows if r["note"]]

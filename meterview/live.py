@@ -615,7 +615,7 @@ class LivePage(QWidget):
             done, self.recorder = self.recorder, None
             done.close()
             self.rec_button.setText("Start recording")
-            self.rec_file.setText(f"Saved {done.path.name}\n{done.count:,} readings")
+            self.rec_file.setText(f"{done.path.name}\n{done.count:,} readings saved")     # the name needs the whole line
             self.log_event(time.time(), "Recording saved", f"{done.path.name}, {done.count:,} readings. {why}.")
 
     def show_recording(self, now):
