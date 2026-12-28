@@ -63,6 +63,7 @@ class Log:
     ended: bool           # the meter's end mark is there
     code: int             # the meter's own number for what it was measuring
     measure: Measure | None = None       # None when that number is not known: ask, never guess
+    capacity: int = 0     # how many records the memory can hold
 
     @property
     def complete(self) -> bool:
@@ -85,3 +86,20 @@ class Meter:
     def read(self, port) -> Reading | None:
         """The reading on the display now, SETTLING, or None if there was no clean reply."""
         raise NotImplementedError
+
+    def log_clock(self, port) -> float | None:
+        """The meter's own clock now, in the seconds its log records use."""
+        raise NotImplementedError
+
+    def download(self, port, progress=lambda got, total: None) -> bytes:
+        """The raw logging memory, exactly as the meter sent it, or b"" if it did not answer.
+
+        progress is called often with the bytes so far and the bytes to come (0 while
+        not known). It may raise to abandon the download.
+        """
+        raise NotImplementedError
+
+    @staticmethod
+    def decode_log(raw: bytes) -> Log:
+        """What download() returned, decoded. ValueError says why it cannot be."""
+        raise ValueError("This meter's log cannot be read yet.")

@@ -18,6 +18,17 @@ One row per reading, written as it arrives:
 Values are in base units (volts, not millivolts). `OL` is an overload. A row with
 no value is a note, or `no reading` where the meter stopped answering.
 
+## The meter's own log
+
+Saved log downloads the meter's memory, or opens a `.bin` saved earlier. Each download is
+two files in the same folder: the `.bin`, exactly as the meter sent it, and a CSV with one
+row per record:
+
+    start_time, end_time, start_s, end_s, min, average, max, unit, samples, status, note, measuring, meter_code
+
+Keep the two together. The clock times, your notes and a unit you chose are only in the
+CSV. A row with no values is a note.
+
 ## Files
 
 | File | What it does |
@@ -25,7 +36,8 @@ no value is a note, or `no reading` where the meter stopped answering.
 | `meterview/meters/` | One file per meter. The 289 goes here later. |
 | `meterview/link.py` | Talks to the meter in the background and reconnects |
 | `meterview/data.py` | Readings in memory, plot thinning, CSV |
-| `meterview/plot.py`, `live.py`, `app.py` | Plot, Live screen, window |
+| `meterview/logfile.py` | A saved log: the `.bin` and its CSV |
+| `meterview/plot.py`, `live.py`, `saved.py`, `app.py` | Plot, Live and Saved log screens, window |
 | `probe.py` | Shows the meter's raw replies in a terminal |
 | `docs/` | The meter's protocol and the approved design |
 | `hardware/` | The IR cable's board layout |
@@ -37,5 +49,5 @@ No meter at hand? `python3 tests/fake189.py`, then `./run.sh --port /tmp/fake189
 ## Built so far
 
 1. Live: works on a real 189
-2. Saved log (the meter's own memory): next
+2. Saved log (the meter's own memory): not yet tried on a real 189
 3. Compare

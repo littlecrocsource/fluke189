@@ -5,10 +5,14 @@
 import math
 import os
 import pty
+import struct
 import sys
 import threading
 import time
 import tty
+from pathlib import Path
+
+LOG = Path(__file__).parent / "data" / "log-ohms-232-records.bin"
 
 
 class Fake189:
@@ -18,6 +22,11 @@ class Fake189:
         self.link, self.slave, self.delay = link, slave, delay
         self.reply = lambda: "+0.271 mV DC"
         self.silent = False
+        self.echo = False                        # a cable that hears its own light
+        self.log = LOG.read_bytes()              # the whole reply to QD 2
+        self.clock = 18635000.0                  # seconds on the meter's clock: soon after that log
+        self.speed = None                        # bytes a second for the log, as slow as the real one: 960
+        self.asked = []
         if os.path.islink(link):
             os.unlink(link)
         os.symlink(os.ttyname(slave), link)
@@ -34,7 +43,19 @@ class Fake189:
                 command, waiting = waiting.split(b"\r", 1)
                 if self.silent:
                     continue
+                self.asked.append(command)
+                if self.echo:
+                    os.write(self.master, command + b"\r")
                 time.sleep(self.delay)
+                if command == b"QD 0":
+                    os.write(self.master, b"0\rQD," + struct.pack("<I", int(self.clock * 10)) + b"\r")
+                    continue
+                if command == b"QD 2":
+                    for i in range(0, len(self.log), 96):
+                        os.write(self.master, self.log[i:i + 96])
+                        if self.speed:
+                            time.sleep(96 / self.speed)
+                    continue
                 if command == b"ID":
                     out = "0\rFLUKE 189, V2.02,0000000001\r"
                 elif command == b"QM":
@@ -53,7 +74,7 @@ def wave():
 
 if __name__ == "__main__":
     fake = Fake189(sys.argv[1] if len(sys.argv) > 1 else "/tmp/fake189", delay=0.2)
-    fake.reply = wave
+    fake.reply, fake.speed = wave, 960
     print(f"Pretend meter on {fake.link}. Ctrl+C to stop.")
     try:
         while True:

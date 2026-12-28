@@ -16,9 +16,38 @@ LABEL_SPACE = 8           # pixels kept free between the labels above the plot
 
 def gap_text(texts: list[str]) -> str:
     """'No reading, 3 s' and 'No reading, 9 s' share one label: 'No reading, 3 s + 9 s'."""
+    kinds = list(dict.fromkeys(text.partition(", ")[0] for text in texts))
     if len(texts) > 3:
-        return f"No reading, {len(texts)} times"
-    return " + ".join([texts[0]] + [text.removeprefix("No reading, ") for text in texts[1:]])
+        return f"{' and '.join(kinds)}, {len(texts)} times"
+    if len(kinds) > 1:
+        return " + ".join(texts)
+    return " + ".join([texts[0]] + [text.removeprefix(f"{kinds[0]}, ") for text in texts[1:]])
+
+
+def elapsed_text(seconds: float, step: float = 1) -> str:
+    """Time from the start as h:mm:ss, with a decimal when the steps are that fine."""
+    digits = 0 if step >= 1 else min(3, int(np.ceil(-np.log10(step))))
+    sign, rest = "−" if seconds < 0 else "", round(abs(seconds), digits)
+    return f"{sign}{int(rest // 3600)}:{int(rest // 60 % 60):02d}:{rest % 60:0{digits + 3 if digits else 2}.{digits}f}"
+
+
+class TimeAxis(pg.DateAxisItem):
+    """Clock times, or time from the start when a file has no clock times."""
+
+    STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400]
+    elapsed = False
+
+    def tickValues(self, low, high, size):
+        if not self.elapsed:
+            return super().tickValues(low, high, size)
+        least = (high - low) / max(1, size) * 90           # a label needs about 90 pixels
+        step = next((s for s in self.STEPS if s >= least), self.STEPS[-1] * np.ceil(least / self.STEPS[-1]))
+        return [(step, (np.arange(np.ceil(low / step), np.floor(high / step) + 1) * step).tolist())]
+
+    def tickStrings(self, values, scale, spacing):
+        if not self.elapsed:
+            return super().tickStrings(values, scale, spacing)
+        return [elapsed_text(v, spacing) for v in values]
 
 
 class ValueAxis(pg.AxisItem):
@@ -75,6 +104,14 @@ class TrendView(pg.ViewBox):
     """Scroll zooms time, drag moves it, double-click goes back to following."""
 
     fit = Signal()
+    clicked = Signal(float)       # a single click, at this time
+
+    def mouseClickEvent(self, event):
+        if event.button() == Qt.LeftButton and not event.double():
+            event.accept()
+            self.clicked.emit(self.mapSceneToView(event.scenePos()).x())
+        else:
+            super().mouseClickEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         event.accept()
@@ -84,11 +121,13 @@ class TrendView(pg.ViewBox):
 class TrendPlot(pg.PlotWidget):
     moved = Signal()              # the person zoomed or dragged
     cursor_moved = Signal()
+    pointed = Signal(float)       # the mouse is over the plot, at this time
 
     def __init__(self):
         self.view = TrendView()
         self.values = ValueAxis("left")
-        super().__init__(viewBox=self.view, axisItems={"left": self.values, "bottom": pg.DateAxisItem("bottom")})
+        self.times = TimeAxis("bottom")
+        super().__init__(viewBox=self.view, axisItems={"left": self.values, "bottom": self.times})
         self.setMenuEnabled(False)
         self.hideButtons()
         self.getPlotItem().layout.setContentsMargins(8, 30, 18, 8)
@@ -218,6 +257,8 @@ class TrendPlot(pg.PlotWidget):
     def _point(self, spot):
         self.pointer = spot
         self._show_note()
+        if spot is not None and self.view.sceneBoundingRect().contains(spot):
+            self.pointed.emit(self.view.mapSceneToView(spot).x())
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
@@ -239,6 +280,12 @@ class TrendPlot(pg.PlotWidget):
         for line in self.notes:
             self.removeItem(line)
         self.notes = []
+
+    def show_elapsed(self, on: bool):
+        if on != self.times.elapsed:
+            self.times.elapsed = on
+            self.times.picture = None
+            self.times.update()
 
     def set_unit(self, name: str, scale: float):
         self.unit.setText(name, size="11pt")

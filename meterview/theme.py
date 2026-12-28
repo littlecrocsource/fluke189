@@ -19,6 +19,8 @@ QWidget#side {{ border-right: 1px solid {LINE}; }}
 QLabel#title {{ font-size: 18px; font-weight: 600; }}
 QLabel[role="soft"] {{ color: {SOFT}; }}
 QLabel[role="small"] {{ color: {SOFT}; font-size: 14px; }}
+QLabel[role="bold"] {{ font-weight: 600; }}
+QLabel[role="trouble"] {{ color: {RED}; font-size: 14px; }}
 QLabel[role="mono"] {{ font-family: {MONO}; }}
 QLabel#now {{ font-family: {MONO}; font-size: 48px; font-weight: 600; color: {AMBER}; }}
 QLabel#now[lost="true"] {{ color: #7d8894; }}
@@ -35,6 +37,7 @@ QPushButton:hover, QComboBox:hover {{ border-color: {SOFT}; }}
 QPushButton:focus, QComboBox:focus, QLineEdit:focus {{ border: 2px solid {CURSOR}; }}
 QPushButton:checked {{ background: {PANEL}; border-color: {WHITE}; }}
 QPushButton:disabled, QComboBox:disabled, QLineEdit:disabled {{ color: #6b7682; border-color: {LINE}; }}
+QComboBox#measuring:disabled {{ color: {TEXT}; }}
 QPushButton#go {{ min-height: 46px; border: 0; background: {AMBER}; color: {BG}; font-weight: 600; }}
 QPushButton#go:hover {{ background: #ffd36b; }}
 QPushButton#go:disabled {{ background: {PANEL}; color: #7d8894; }}

@@ -32,7 +32,9 @@ reading (exact colors, sample math such as auto-align); they do not run on their
   as its own file plus an entry in `METERS`.
 - `meterview/link.py`: background reader, reconnects by itself, emits Qt signals.
 - `meterview/data.py`: `Series` (memory, gaps, thinning), `Stats`, `Conversion`, `Recorder`.
-- `meterview/plot.py`, `live.py`, `app.py`, `theme.py`: plot, Live screen, window, colors.
+- `meterview/logfile.py`: a saved log's `.bin` and the CSV next to it.
+- `meterview/plot.py`, `live.py`, `saved.py`, `app.py`, `theme.py`: plot, Live screen,
+  Saved log screen, window, colors.
 - `fluke189.py`: the older command-line tool. Its `decode_log` is correct on real logs.
 - `hardware/`: perfboard layout for the IR cable. Working values: 150 ohm for the LED,
   two 10k in parallel for the pull-up. Being finished separately.
@@ -42,30 +44,27 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
 ## Status
 
 1. Live: works on the real meter (Dec 28, 2026)
-2. Saved log: next, not started
+2. Saved log: built and tested on the pretend meter (Dec 28, 2026). Not yet tried on the
+   real one.
 3. Compare: not started
 
-## Fix first, from the first real test of Live
+## Left from the first real test of Live
 
-1. **Notes cover the plot.** Show a small marker at the top of the note's line and the
-   text only on hover.
-2. **Band and 3 lines do not look like the mockup unless zoomed in.** Each column covers
-   about 1 s, or 4 readings, and the meter often repeats a value, so lowest equals
-   highest and the band has no height. Take lowest, average and highest over a wider
-   moving window, about 1/60 of the time shown, so the band has body at every zoom.
-   One-reading spikes must still reach their full height. Compare with
-   `docs/mockup/live.png` and `live-3-lines.png`.
-3. **"No reading" labels overlap** each other and the unit at the top left. Skip or
-   merge the ones that do not fit.
-4. **"−0.00"** should read "0.00".
-5. **The first reading after connecting is trusted at once.** One session began with
-   -0.00 ohm, which stayed as the minimum and stretched the axis. Let the first reading
-   settle like a function change (`Fluke189.judge`, when `shown` is None).
-6. The saved file's name wraps badly in the side panel.
+- **"−0.00"** should read "0.00", in the numbers and on the axis.
+- `test_cable_pulled_and_replaced` fails, and opens the real port, when the IR cable is
+  plugged in.
 
-## Then: Saved log
+## Saved log, as agreed with the owner
 
-Move the decoder into the 189 driver, test it on `tests/data/*.bin`, and build the
-screen in `docs/mockup/saved-log.png`: download or open a file, lowest-average-highest
-band, live recording and an earlier recording laid over it, shift and auto-align.
-Always save the raw download next to the CSV. For Compare, see `docs/mockup/compare.png`.
+- The `.bin` is never changed. The CSV next to it holds clock times, notes and a chosen
+  unit, and is replaced through a temporary file. A CSV that does not match is left alone.
+- The unit comes from the log's code (header byte 12). An unknown code is shown and asked,
+  never guessed, and the choice is kept for that file only. Once the owner confirms a
+  code, add it to `LOG_MEASURES` in the driver and to `docs/protocol.md`.
+- A known unit cannot be changed on the screen.
+
+## Then: Compare
+
+See `docs/mockup/compare.png`. The parts of `saved-log.png` left out of Saved log belong
+here: live and earlier recordings laid over a log, shift, auto-align, and the "Only the
+meter caught this" label.

@@ -7,11 +7,13 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QHBoxLayout, QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QHBoxLayout, QMainWindow, QMessageBox,
+                               QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import theme
 from .link import Link, ports
 from .live import LivePage, label
+from .saved import SavedPage
 
 HOME = Path(__file__).resolve().parent.parent
 
@@ -23,12 +25,16 @@ class Window(QMainWindow):
         self.resize(1440, 900)
         self.link = Link(self)
         self.live = LivePage(self.link, folder)
+        self.saved = SavedPage(self.link, folder)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self.live)
+        self.pages.addWidget(self.saved)
         body = QWidget(objectName="page")
         col = QVBoxLayout(body)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
         col.addWidget(self._header())
-        col.addWidget(self.live, 1)
+        col.addWidget(self.pages, 1)
         self.setCentralWidget(body)
         self.link.connected.connect(self.on_connected)
         self.timer = QTimer(self, interval=500, timeout=self.refresh)
@@ -48,13 +54,15 @@ class Window(QMainWindow):
         self.title = label("Meter", name="title")
         row.addWidget(self.title)
         row.addSpacing(18)
-        for name, ready in (("Live", True), ("Saved log", False), ("Compare", False)):
-            button = QPushButton(name, checkable=True, checked=ready, enabled=ready)
+        self.nav = QButtonGroup(self)
+        for name, page in (("Live", self.live), ("Saved log", self.saved), ("Compare", None)):
+            button = QPushButton(name, checkable=True, checked=page is self.live, enabled=page is not None)
             button.setProperty("role", "nav")
-            if ready:
-                button.clicked.connect(lambda _=False, b=button: b.setChecked(True))
+            if page:
+                button.clicked.connect(lambda _=False, p=page: self.pages.setCurrentWidget(p))
             else:
                 button.setToolTip("Not built yet")
+            self.nav.addButton(button)
             row.addWidget(button)
         row.addStretch()
         self.status = label("", "soft")
@@ -96,7 +104,8 @@ class Window(QMainWindow):
 
     def refresh(self):
         on = self.link.running
-        waiting = on and (self.live.lost or not self.live.last_time)
+        busy = self.link.downloading
+        waiting = on and not busy and (self.live.lost or not self.live.last_time)
         if not on:
             self.list_ports()
         self.port.setVisible(not on and self.port.count() > 0)
@@ -104,8 +113,9 @@ class Window(QMainWindow):
         self.status.setVisible(not waiting)
         self.button.setText("Disconnect" if on else "Connect")
         self.button.setEnabled(on or self.port.count() > 0)
-        self.status.setText(f"<span style='color:{theme.DOT}'>●</span>&nbsp; Connected on {self.port.currentText()}" if on
+        self.status.setText(f"<span style='color:{theme.DOT}'>●</span>&nbsp; " + ("Downloading the log" if busy else f"Connected on {self.port.currentText()}") if on
                             else "Not connected" if self.port.count() else "No USB serial cable found")
+        self.saved.refresh()
 
     def closeEvent(self, event):
         if self.live.recorder and self.isVisible():
@@ -115,6 +125,7 @@ class Window(QMainWindow):
                 event.ignore()
                 return
         self.live.stop_recording("Window closed")
+        self.saved.finish()
         self.link.stop()
         event.accept()
 

@@ -33,6 +33,7 @@ LOG_MEASURES = {          # only codes seen in a real log whose dial position wa
     0x04: measure("Millivolts DC"),
     0x09: measure("Ohms"),
 }
+LOG_CAPACITY = 995
 LAST_RECORD = 0x80        # this bit of the status marks the end of the log
 
 
@@ -47,6 +48,41 @@ def ask(port, command: bytes) -> bytes | None:
         return None
     reply = port.read_until(b"\r")
     return reply[:-1] if reply.endswith(b"\r") else None
+
+
+def ask_binary(port, command: bytes, size=lambda reply: 0, progress=lambda got, total: None,
+               patience=3.0, quiet=1.5) -> bytes:
+    """Send a command and collect a binary reply, status included.
+
+    It ends at size(reply) bytes when that is known, or when the line goes quiet.
+    """
+    before, port.timeout = port.timeout, 0.2
+    try:
+        port.reset_input_buffer()
+        port.write(command + b"\r")
+        raw = reply = b""
+        latest = time.monotonic()
+        while time.monotonic() - latest < (quiet if reply else patience):
+            if chunk := port.read(port.in_waiting or 1):
+                raw += chunk
+                latest = time.monotonic()
+            reply = raw.removeprefix(command + b"\r")            # our own light reflected back
+            total = size(reply)
+            progress(len(reply), total)
+            if total and len(reply) >= total:
+                break
+        return reply
+    finally:
+        port.timeout = before
+
+
+def log_size(reply: bytes) -> int:
+    """Length of the whole reply to QD 2, once its record count is here."""
+    if reply[:2] in (b"5\r", b"1\r"):
+        return 2
+    if reply.startswith(b"0\rQD,") and len(reply) >= 7:
+        return 5 + LOG_HEADER + LOG_RECORD.size * int.from_bytes(reply[5:7], "little")
+    return 0
 
 
 def split_unit(text: str) -> tuple[str, str]:
@@ -101,7 +137,7 @@ def decode_log(reply: bytes) -> Log:
         records.append(LogRecord(start / 10, end / 10, low * scale, total / samples * scale if known else math.nan,
                                  high * scale, samples, prefix, decimals, status))
     return Log(tuple(records), expected, bool(records and records[-1].status & LAST_RECORD),
-               body[LOG_CODE], LOG_MEASURES.get(body[LOG_CODE]))
+               body[LOG_CODE], LOG_MEASURES.get(body[LOG_CODE]), LOG_CAPACITY)
 
 
 class Fluke189(Meter):
@@ -130,6 +166,17 @@ class Fluke189(Meter):
         except UnicodeDecodeError:
             return None
         return self.judge(got) if got else None
+
+    def log_clock(self, port):
+        reply = ask_binary(port, b"QD 0", patience=1.5, quiet=0.3)
+        if not reply.startswith(b"0\rQD,") or len(reply) < 9:
+            return None
+        return int.from_bytes(reply[5:9], "little") / 10
+
+    def download(self, port, progress=lambda got, total: None):
+        return ask_binary(port, b"QD 2", log_size, progress)
+
+    decode_log = staticmethod(decode_log)
 
     def judge(self, got: Reading):
         """Pass on real readings and hold back what the meter sends while it changes."""

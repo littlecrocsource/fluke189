@@ -401,7 +401,8 @@ class LivePage(QWidget):
             if self.recorder:
                 self.save(lambda: self.recorder.note(self.last_time, "no reading"))
         if self.gap_event:
-            self.gap_event[2] = f"{span_text(now - self.last_time)} so far, still trying the meter"
+            why = "paused while the meter's log downloads" if self.link.downloading else "still trying the meter"
+            self.gap_event[2] = f"{span_text(now - self.last_time)} so far, {why}"
             if self.event_tab.isChecked():
                 self.fill_table()
         self.show_reading(now, lost)
