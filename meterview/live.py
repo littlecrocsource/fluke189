@@ -21,6 +21,7 @@ from .plot import TrendPlot
 SPANS = [("1 min", 60), ("10 min", 600), ("1 hour", 3600), ("8 hours", 28800), ("All", None)]
 RATES = [("0.25 s", 0.25), ("1 s", 1), ("10 s", 10), ("1 min", 60)]
 STOPS = [("Never", None), ("1 hour", 3600), ("8 hours", 28800), ("24 hours", 86400)]
+BAND_PARTS = 60           # the band's lowest and highest cover this fraction of the time shown
 
 
 def span_text(seconds: float) -> str:
@@ -448,7 +449,7 @@ class LivePage(QWidget):
         else:
             start, end = self.plot.view.viewRange()[0]
         width = max(100, int(self.plot.view.width()))
-        thin = self.series.thin(start, end, width // 2)
+        thin = self.series.thin(start, end, width // 2, (end - start) / BAND_PARTS)
         self.plot.set_unit(self.unit_name(), self.plot_scale())
         self.plot.draw(thin, start, end, self.axis.currentData() == "locked")
         gaps = [(a, b, "No reading, " + span_text(b - a)) for a, b in self.series.gaps[-200:]]

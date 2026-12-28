@@ -54,29 +54,65 @@ class Series:
             i -= 1
         return i
 
-    def thin(self, start: float, end: float, columns: int):
+    def thin(self, start: float, end: float, columns: int, window: float = 0.0):
         """Lowest, average and highest reading per plot column.
 
+        With a window, each column looks at that many seconds around it, so the
+        band has body even where one column holds only a few equal readings.
         Nothing is dropped: a one-reading spike still sets its column's highest.
-        A NaN row is left wherever readings stopped, so no line crosses a gap.
+        A NaN row is left wherever readings stopped, so no line crosses a gap,
+        and no window reaches across one.
         """
-        a = max(0, int(np.searchsorted(self.t, start)) - 1)
-        b = min(self.n, int(np.searchsorted(self.t, end, side="right")) + 1)
+        width = max((end - start) / max(1, columns), 1e-6)
+        reach = window + width                             # so the edges see whole windows too
+        a = max(0, int(np.searchsorted(self.t, start - reach)) - 1)
+        b = min(self.n, int(np.searchsorted(self.t, end + reach, side="right")) + 1)
         t, v, brk = self.t[a:b], self.v[a:b], self.after_gap[a:b]
         if not len(t):
             return (np.empty(0),) * 4
-        width = max((end - start) / max(1, columns), 1e-6)
         column = np.floor(t / width).astype(np.int64)      # fixed to the clock: no shimmer
         first = np.flatnonzero(np.r_[True, np.diff(column) > 0])
         good = ~np.isnan(v)
         count = np.add.reduceat(good.astype(float), first)
+        total = np.add.reduceat(np.where(good, v, 0.0), first)
         lo, hi = np.fmin.reduceat(v, first), np.fmax.reduceat(v, first)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            avg = np.add.reduceat(np.where(good, v, 0.0), first) / count
         x = np.add.reduceat(t, first) / np.diff(np.r_[first, len(t)])
         split = np.flatnonzero(brk[first])
         split = split[split > 0]
-        return tuple(np.insert(q, split, np.nan) for q in (x, lo, avg, hi))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            avg = total / count
+        if window > 0:
+            lo, avg, hi = self._widen(x, lo, hi, total, count, split, window / 2)
+        # keep one column past each edge, so the lines run to the edge of the plot
+        i = max(0, int(np.searchsorted(x, start)) - 1)
+        j = int(np.searchsorted(x, end, side="right")) + 1
+        split = split[(split > i) & (split < j)] - i
+        return tuple(np.insert(q[i:j], split, np.nan) for q in (x, lo, avg, hi))
+
+    @staticmethod
+    def _widen(x, lo, hi, total, count, split, half):
+        """Rest the band on the peaks and dips within `half` seconds of each column.
+
+        The highest is taken over the window, then the lowest of those highs, and
+        the other way round for the bottom. The second pass keeps a lone spike as
+        thin as it was and a step as steep, and never cuts below a real reading.
+        """
+        n = len(x)
+        edges = np.r_[0, split, n]
+        run = np.searchsorted(split, np.arange(n), side="right")       # which side of the gaps
+        left = np.maximum(np.searchsorted(x, x - half), edges[run])
+        right = np.minimum(np.searchsorted(x, x + half, side="right"), edges[run + 1])
+        spans = np.c_[left, right].ravel()                 # reduceat: every other result is a window
+
+        def over(how, q):
+            return how.reduceat(np.r_[q, 0.0], spans)[::2]
+
+        blank = count == 0                                 # overload stays blank
+        hi = np.where(blank, np.nan, over(np.fmin, over(np.fmax, hi)))
+        lo = np.where(blank, np.nan, over(np.fmax, over(np.fmin, lo)))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            avg = np.where(blank, np.nan, over(np.add, total) / over(np.add, count))
+        return lo, np.clip(avg, lo, hi), hi                # beside a step, stay on this side of it
 
 
 class Stats:
