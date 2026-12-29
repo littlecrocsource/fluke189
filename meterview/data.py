@@ -11,6 +11,12 @@ import numpy as np
 from .meters.base import PREFIX
 
 
+def number_text(value: float, decimals: int) -> str:
+    """A number as the display shows it: a real minus sign, and never a minus on zero."""
+    text = f"{value:.{decimals}f}"
+    return text.lstrip("-") if float(text) == 0 else text.replace("-", "−")
+
+
 class Series:
     """Times and values that grow, plus where readings stopped arriving."""
 

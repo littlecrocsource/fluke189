@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import theme
+from .data import number_text
 from .link import Link
 from .live import SHAPES, choices, label, span_text
 from .logfile import LogFile
@@ -23,10 +24,7 @@ DOWNLOAD = "Download from meter"
 
 
 def value_text(value: float, prefix: str, decimals: int) -> str:
-    if math.isnan(value):
-        return "OL"
-    text = f"{value / PREFIX[prefix]:.{decimals}f}"
-    return text.lstrip("-") if float(text) == 0 else text.replace("-", "−")
+    return "OL" if math.isnan(value) else number_text(value / PREFIX[prefix], decimals)
 
 
 class SavedPage(QWidget):

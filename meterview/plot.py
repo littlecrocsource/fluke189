@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainterPath, QPen, QPolygonF
 
 from . import theme
+from .data import number_text
 
 pg.setConfigOptions(antialias=True, background=theme.PLOT, foreground=theme.SOFT)
 
@@ -60,7 +61,7 @@ class ValueAxis(pg.AxisItem):
             return [f"{10 ** v / self.unit_scale:.3g}" for v in values]
         step = spacing / self.unit_scale
         digits = max(0, min(9, int(np.ceil(-np.log10(step) - 1e-9)))) if step > 0 else 0
-        return [f"{v / self.unit_scale:.{digits}f}".replace("-", "−") for v in values]
+        return [number_text(v / self.unit_scale, digits) for v in values]
 
 
 

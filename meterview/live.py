@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QCom
 from PySide6.QtGui import QColor
 
 from . import theme
-from .data import Conversion, Recorder, Series, Stats
+from .data import Conversion, Recorder, Series, Stats, number_text
 from .link import Link
 from .meters.base import PREFIX, Reading
 from .plot import TrendPlot
@@ -304,8 +304,8 @@ class LivePage(QWidget):
         last = self.last or Reading(0, "")
         if self.converting:
             digits = last.decimals - math.floor(math.log10(self.conversion.factor) + 1e-9)
-            return f"{self.conversion(value):.{max(0, min(7, digits))}f}".replace("-", "−"), self.conversion.unit
-        return f"{value / PREFIX[last.prefix]:.{last.decimals}f}".replace("-", "−"), self.unit_name()
+            return number_text(self.conversion(value), max(0, min(7, digits))), self.conversion.unit
+        return number_text(value / PREFIX[last.prefix], last.decimals), self.unit_name()
 
     def unit_name(self) -> str:
         if self.converting:
