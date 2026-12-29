@@ -47,12 +47,6 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
 2. Saved log: works on the real meter (Dec 28, 2026)
 3. Compare: not started
 
-## Left from the first real test of Live
-
-- **"−0.00"** should read "0.00", in the numbers and on the axis.
-- `test_cable_pulled_and_replaced` fails, and opens the real port, when the IR cable is
-  plugged in.
-
 ## Saved log, as agreed with the owner
 
 - The `.bin` is never changed. The CSV next to it holds clock times, notes and a chosen
