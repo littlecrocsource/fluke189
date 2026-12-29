@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from meterview import live, panel, theme  # noqa: E402
+from meterview import cursors, live, panel, theme  # noqa: E402
 from meterview.link import Link  # noqa: E402
 from meterview.live import LivePage  # noqa: E402
 from meterview.measure import ABOVE, BELOW, BETWEEN, OUTSIDE, Flags  # noqa: E402
@@ -270,7 +270,7 @@ def test_shading_is_really_drawn(sample):
     def color():
         QApplication.processEvents()
         view = sample.plot.view
-        spot = sample.plot.mapFromScene(view.mapViewToScene(live.cursors.QPointF(sample.start + 187, 12.54)))
+        spot = sample.plot.mapFromScene(view.mapViewToScene(cursors.QPointF(sample.start + 187, 12.54)))
         return sample.plot.grab().toImage().pixelColor(spot)
     plain = color()
     pick(sample, ABOVE)

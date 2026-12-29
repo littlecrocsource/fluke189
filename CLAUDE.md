@@ -40,6 +40,8 @@ reading (exact colors, sample math such as auto-align); they do not run on their
 - `meterview/cursors.py`: the X1, X2, Y1 and Y2 lines on a plot.
 - `meterview/panel.py`: the measurements under the plot, the flagged list, and the worker
   that measures long ranges in the background.
+- `meterview/measuring.py`: `CursorPage`, what Live and Saved log share: the cursor row, typed
+  levels and filling in the panel. Each screen says what its data is.
 - `meterview/plot.py`, `live.py`, `saved.py`, `compare.py`, `app.py`, `theme.py`: plot,
   the three screens, window, colors. `widgets.py`: small pieces they share.
 - `fluke189.py`: the older command-line tool. Its `decode_log` is correct on real logs.
@@ -50,12 +52,10 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
 
 ## Status
 
-1. Live: works on the real meter (Dec 28, 2026). Cursors, measurements and flags (Dec 29,
-   2026) are built and tested on sample data, not yet on the real meter.
-2. Saved log: works on the real meter (Dec 28, 2026)
+1. Live: works on the real meter (Dec 28, 2026), cursors, measurements and flags too (Dec 29).
+2. Saved log: works on the real meter (Dec 28, 2026). Cursors, measurements and flags are
+   built and tested on real logs (Dec 29), not yet tried by the owner.
 3. Compare: built and tested on sample data and saved recordings. Not yet tried by the owner.
-
-Next, once the owner has tried Live's cursors: the same row and panel on Saved log.
 
 ## Saved log, as agreed with the owner
 
@@ -65,6 +65,8 @@ Next, once the owner has tried Live's cursors: the same row and panel on Saved l
   never guessed, and the choice is kept for that file only. Once the owner confirms a
   code, add it to `LOG_MEASURES` in the driver and to `docs/protocol.md`.
 - A known unit cannot be changed on the screen.
+- With Cursors on, a click moves the selected cursor instead of holding a record. The rest is
+  in `docs/cursors.md`.
 - "Lines" on both screens is what the mockups call "3 lines".
 
 ## Compare, as agreed with the owner

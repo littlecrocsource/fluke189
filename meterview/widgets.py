@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime as dt
 
 from PySide6.QtCore import QSize
-from PySide6.QtWidgets import QBoxLayout, QButtonGroup, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QBoxLayout, QButtonGroup, QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
 
 def span_text(seconds: float) -> str:
@@ -44,6 +44,17 @@ def choices(parent, options, picked, action):
         group.addButton(button)
         row.addWidget(button)
     return row
+
+
+def combo(options, picked, action, name) -> QComboBox:
+    """A list to choose from. `name` is for screen readers."""
+    box = QComboBox()
+    box.setAccessibleName(name)
+    for text, value in options:
+        box.addItem(text, value)
+    box.setCurrentIndex([v for _, v in options].index(picked))
+    box.currentIndexChanged.connect(lambda _: action(box.currentData()))
+    return box
 
 
 class Toolbar(QWidget):

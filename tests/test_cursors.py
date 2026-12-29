@@ -11,7 +11,7 @@ from PySide6.QtGui import QKeyEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from meterview import cursors, live  # noqa: E402
+from meterview import cursors, measuring  # noqa: E402
 from meterview.link import Link  # noqa: E402
 from meterview.live import LivePage  # noqa: E402
 from meterview.meters.base import Reading  # noqa: E402
@@ -23,7 +23,7 @@ NAMES = ("X1", "X2", "Y1", "Y2")
 def page(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setattr(QApplication, "doubleClickInterval", staticmethod(lambda: 60))
-    monkeypatch.setattr(live, "TYPING", 60)
+    monkeypatch.setattr(measuring, "TYPING", 60)
     made = LivePage(Link(), tmp_path)
     made.timer.stop()
     made.resize(1400, 900)
@@ -113,7 +113,7 @@ def test_the_cursors_button_hides_everything_and_brings_it_back(page):
 
 def test_clear(page):
     c = turn_on(page, *NAMES)
-    next(b for b in page.cursor_row.findChildren(live.QPushButton) if b.text() == "Clear").click()
+    next(b for b in page.cursor_row.findChildren(measuring.QPushButton) if b.text() == "Clear").click()
     assert not any(c.on.values()) and not any(b.isChecked() for b in page.cursor_buttons.values())
 
 

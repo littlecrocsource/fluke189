@@ -24,6 +24,7 @@ RULES = [("Off", None), ("Above Y1", ABOVE), ("Below Y1", BELOW),
 RULE_NAMES = {rule: name for name, rule in RULES}
 NEEDS = {None: (), ABOVE: ("Y1",), BELOW: ("Y1",), OUTSIDE: ("Y1", "Y2"), BETWEEN: ("Y1", "Y2")}
 PEAKS = {ABOVE: "Highest", BELOW: "Lowest", OUTSIDE: "Furthest", BETWEEN: "Lowest to highest"}
+MOST = "up to "            # a record does not say for how long it was past a level
 COLUMN = 265              # pixels a column of measurements needs
 REST = 5                  # after measuring in the background, wait this many times as long as it took
 
@@ -118,8 +119,10 @@ class Worker(QObject):
 class Panel(QWidget):
     """Time, readings and level: side by side, or fewer in a row when the window is narrow."""
 
-    def __init__(self):
+    def __init__(self, noun="reading"):
         super().__init__()
+        self.noun, self.moment = noun, moment_text             # a log without clock times writes its moments another way
+        self.average, self.most = ("Avg ", MOST) if noun == "record" else ("", "")
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setVerticalSpacing(14)
@@ -127,7 +130,7 @@ class Panel(QWidget):
         self.time = self._column("Time, X1 and X2", "time", [
             ("X1", "X1"), ("X2", "X2"), ("between", "Time between"), ("frequency", "Frequency, 1 / time"),
             ("change", "Change, X1 to X2")])
-        self.readings = self._column("All readings shown", "bold", [
+        self.readings = self._column(f"All {noun}s shown", "bold", [
             ("high", "Highest"), ("average", "Average"), ("low", "Lowest"), ("peak", "Peak to peak"),
             ("period", "Pattern repeats every"), ("repeats", "Pattern frequency"), ("overloads", "Overloads")])
         self.level = self._column("Level, Y1 and Y2", "level", [
@@ -198,8 +201,8 @@ class Panel(QWidget):
                 self._set(**{key: "Off"})
             else:
                 when, value = spot
-                shown = "No reading" if value is None else "OL" if math.isnan(value) else text(value)
-                self._set(**{key: f"{shown} at {moment_text(when, brief=True)}"})
+                shown = f"No {self.noun}" if value is None else "OL" if math.isnan(value) else self.average + text(value)
+                self._set(**{key: f"{shown} at {self.moment(when, brief=True)}"})
         if None in spots:
             self._set(between="Needs X1 and X2", frequency="Needs X1 and X2", change="Needs X1 and X2")
             return
@@ -207,16 +210,15 @@ class Panel(QWidget):
         rate = measure.frequency(t2 - t1)
         self._set(between=duration_text(abs(t2 - t1)),
                   frequency="Needs some time between" if math.isnan(rate) else hertz_text(rate),
-                  change="Needs two readings" if a is None or b is None or math.isnan(b - a)
+                  change=f"Needs two {self.noun}s" if a is None or b is None or math.isnan(b - a)
                   else signed(text(b - a), b - a))
 
     def show_readings(self, got: Summary | None, between: bool, flagging: bool, text):
-        self.readings.heading.setText("Readings between X1 and X2" if between else "All readings shown")
-        some = got is not None and got.count > 0
-        for key, value in (("high", some and got.high), ("average", some and got.average), ("low", some and got.low),
-                           ("peak", some and got.peak_to_peak)):
-            self._set(**{key: text(value) if some else "Measuring" if got is None else "No readings"})
-        found = some and got.repeat == measure.FOUND
+        self.readings.heading.setText(f"{self.noun.capitalize()}s between X1 and X2" if between else f"All {self.noun}s shown")
+        for key, name in (("high", "high"), ("average", "average"), ("low", "low"), ("peak", "peak_to_peak")):
+            value = getattr(got, name, math.nan)
+            self._set(**{key: "Measuring" if got is None else f"No {self.noun}s" if math.isnan(value) else text(value)})
+        found = got is not None and got.repeat == measure.FOUND
         self._set(period="Measuring" if got is None else duration_text(got.period) if found
                   else "Too fast to measure" if got.repeat == measure.TOO_FAST else "No repeat found",
                   repeats=hertz_text(measure.frequency(got.period)) if found else "–")
@@ -228,9 +230,9 @@ class Panel(QWidget):
 
     def show_level(self, y1: float | None, y2: float | None, rule, found: Flags | None, text):
         self._set(difference="Needs Y1 and Y2" if None in (y1, y2) else text(abs(y2 - y1)))
-        self.names["flagged"].setText(RULE_NAMES[rule] if rule else "Flag readings")
+        self.names["flagged"].setText(RULE_NAMES[rule] if rule else f"Flag {self.noun}s")
         lacks = lacking(rule, y1, y2)
-        self._set(flagged="Off" if not rule else lacks or ("Measuring" if found is None else times_text(found)))
+        self._set(flagged="Off" if not rule else lacks or ("Measuring" if found is None else times_text(found, self.most)))
 
 
 def lacking(rule, y1, y2) -> str:
@@ -239,10 +241,13 @@ def lacking(rule, y1, y2) -> str:
     return f"Needs {' and '.join(off)}" if off else ""
 
 
-def times_text(found: Flags) -> str:
+def times_text(found: Flags, most="") -> str:
     if not len(found):
         return "None"
-    return f"{len(found):,}×, {duration_text(found.time)}, {share_text(found.share)}"
+    lasted = f"{duration_text(found.time)}, {share_text(found.share)}"
+    if most:                                     # a longer text: if it wraps, then only before the time
+        lasted = lasted.replace(" ", "\u00a0")
+    return f"{len(found):,}×, {most}{lasted}"
 
 
 # -- the flagged tab ---------------------------------------------------------
@@ -252,6 +257,7 @@ class FlagList(QAbstractTableModel):
     def __init__(self, parent):
         super().__init__(parent)
         self.found, self.rule, self.text, self.message = None, None, str, ""
+        self.moment, self.most = moment_text, ""
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else max(1, len(self.found) if self.found else 0)
@@ -272,9 +278,9 @@ class FlagList(QAbstractTableModel):
             return (self.message, "", "")[index.column()]
         i, found = len(self.found) - 1 - index.row(), self.found
         if index.column() == 0:
-            return moment_text(float(found.start[i]))
+            return self.moment(float(found.start[i]))
         if index.column() == 1:
-            return duration_text(float(found.end[i] - found.start[i]))
+            return self.most + duration_text(float(found.end[i] - found.start[i]))
         low, high, side = self.text(float(found.low[i])), self.text(float(found.high[i])), found.side[i]
         if self.rule == BETWEEN:
             return f"{low.split(' ')[0]} to {high}"

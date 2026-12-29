@@ -2,7 +2,8 @@
 
 Approved Dec 29, 2026. Pictures: `docs/mockup/live-cursors.png` and
 `live-cursors-two-levels.png`. Sample math: `docs/mockup/source/LiveCursors.dc.html`.
-It replaces the A and B cursors. Where the pictures and this page differ, follow this page.
+It replaces the A and B cursors. Live and Saved log have them. Where the pictures and this
+page differ, follow this page.
 
 ## Cursors
 
@@ -66,7 +67,7 @@ X1 at 150 s, X2 at 520 s: highest 12.712, average 12.467, lowest 12.416, peak to
 - Outside 12.450 and 12.650: 5 times, 4 below and 1 above. The spike at 470 s must not
   split the stretch below it in two.
 
-## Later: Saved log
+## Saved log
 
 The same row and panel. A log record is a lowest, average and highest over some time, not
 one reading, so:
@@ -74,3 +75,20 @@ one reading, so:
 - Highest and lowest come from the records' extremes; the average is weighted by samples.
 - A record is flagged if any part of it could match. Its true time over the threshold is
   not known, so show "up to".
+
+Agreed with the owner, Dec 29, 2026:
+
+- With Cursors on, a click moves the selected cursor and holds no record. A record already
+  held stays held. To hold one for a note, turn Cursors off or have no cursor selected.
+- The flagged list is under the measurements, only while a rule is chosen. No tabs.
+- X1 and X2 show the record's average ("Avg 0.578 mV at ..."). Change is between averages.
+
+And how the rest follows from the rules above:
+
+- X cursors rest on the middle of a record, as the held line and the notes do. A record
+  counts if any part of it is in the range.
+- The pattern comes from the averages, with the middle of the averages, so a spike in a
+  record's highest does not hide it. A step is timed at the edge between two records.
+- With "outside", one record can be both above and below. Its time counts once.
+- An overload record counts for what is known of it: its lowest may still be the lowest.
+- Another log turns X1 and X2 off, and Y1 and Y2 too unless it is the same function.

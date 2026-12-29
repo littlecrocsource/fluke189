@@ -20,10 +20,13 @@ no value is a note, or `no reading` where the meter stopped answering.
 
 ## Cursors
 
-Press Cursors on Live. X1 and X2 mark time, Y1 and Y2 mark a level: drag a line, click the
+Press Cursors on Live or Saved log. X1 and X2 mark time, Y1 and Y2 mark a level: drag a line, click the
 plot, use the arrow keys (Shift for bigger steps) or type a level. Below the plot are the
 time between, frequency, highest, average, lowest and how often a pattern repeats. "Flag
 readings" shades and lists every stretch above, below, outside or between the levels.
+
+A saved log has a lowest, average and highest for each record, not every reading. A record
+is flagged if any part of it could match, so its times say "up to".
 
 ## The meter's own log
 
@@ -51,7 +54,7 @@ time column and a value column. It only reads them; shifting a line changes no f
 | `meterview/logfile.py` | A saved log: the `.bin` and its CSV |
 | `meterview/runs.py` | Opens any recording and compares them |
 | `meterview/measure.py` | What the cursors measure |
-| `meterview/cursors.py`, `panel.py` | The cursor lines; the measurements and the flagged list |
+| `meterview/cursors.py`, `panel.py`, `measuring.py` | The cursor lines; the measurements and the flagged list; what Live and Saved log share of them |
 | `meterview/plot.py`, `live.py`, `saved.py`, `compare.py`, `app.py` | Plot, the three screens, window |
 | `probe.py` | Shows the meter's raw replies in a terminal |
 | `docs/` | The meter's protocol and the approved design |
@@ -63,6 +66,6 @@ No meter at hand? `python3 tests/fake189.py`, then `./run.sh --port /tmp/fake189
 
 ## Built so far
 
-1. Live: works on a real 189. Its cursors and measurements are not yet tried on one.
-2. Saved log (the meter's own memory): works on a real 189
+1. Live: works on a real 189, cursors and measurements too
+2. Saved log (the meter's own memory): works on a real 189. Its cursors are new.
 3. Compare

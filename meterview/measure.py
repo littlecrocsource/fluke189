@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
@@ -15,6 +16,8 @@ JOIN = 1.0                # flagged stretches closer than this many seconds are 
 REARM = 0.2               # a crossing counts after going back this part of the peak to peak
 ALIKE = 0.2               # repeats this close to the median are alike
 FEWEST = 4                # readings in the shortest pattern that can be measured
+HOLE = 0.15               # a log's records normally touch; more seconds than this between two is a gap
+TOUCH = 1e-3              # seconds that rounding can move the edge of a record
 NEARBY = 50               # readings looked at on each side to tell how long one lasts
 
 FOUND, NO_REPEAT, TOO_FAST = "found", "no repeat", "too fast"
@@ -123,10 +126,11 @@ def summary(series: Series, start: float, end: float) -> Summary:
     return Summary(count, b - a - count, high, average, low, *_repeat(series, a, b, low, high))
 
 
-def _repeat(series, a, b, low, high) -> tuple[str, float]:
+def _repeat(series, a, b, low, high, edges=None) -> tuple[str, float]:
     """The median time between rising crossings of the middle, if they come regularly.
 
     What happened in a gap or an overload is not known, so no repeat is measured across one.
+    `edges` is where each value began, when they are not single moments.
     """
     middle, below = (low + high) / 2, (low + high) / 2 - REARM * (high - low)
     if not low < middle < high:
@@ -148,7 +152,12 @@ def _repeat(series, a, b, low, high) -> tuple[str, float]:
     if len(at) < 3:
         return NO_REPEAT, math.nan
     t0, t1, v0, v1 = series.t[at - 1], series.t[at], series.v[at - 1], series.v[at]
-    when = t0 + (t1 - t0) * (middle - v0) / (v1 - v0)
+    across = (middle - v0) / (v1 - v0)
+    if edges is None:
+        when = t0 + (t1 - t0) * across
+    else:                                                  # a clean step is where one ends and the next begins
+        edge = edges[at]
+        when = np.where(across < 0.5, t0 + (edge - t0) * 2 * across, edge + (t1 - edge) * (2 * across - 1))
     whole = part[1:] == part[:-1]
     times, readings = np.diff(when)[whole], np.diff(at)[whole]
     if len(times) < 2:
@@ -162,11 +171,16 @@ def _repeat(series, a, b, low, high) -> tuple[str, float]:
     return FOUND, period
 
 
-def flags(series: Series, start: float, end: float, rule: str, y1: float, y2: float = math.nan) -> Flags:
-    """The stretches from start to end that match a rule. Y1 and Y2 may be either way round."""
+def _levels(rule: str, y1: float, y2: float) -> tuple[float, float, float]:
+    """The bottom and the top of a rule, and how far past them still counts as equal."""
     low, high = {ABOVE: (-math.inf, y1), BELOW: (y1, math.inf)}.get(rule, (min(y1, y2), max(y1, y2)))
     # a reading equal to a level is not over it, even if converting units left them a hair apart
-    hair = 1e-9 * max((abs(y) for y in (low, high) if math.isfinite(y)), default=0)
+    return low, high, 1e-9 * max((abs(y) for y in (low, high) if math.isfinite(y)), default=0)
+
+
+def flags(series: Series, start: float, end: float, rule: str, y1: float, y2: float = math.nan) -> Flags:
+    """The stretches from start to end that match a rule. Y1 and Y2 may be either way round."""
+    low, high, hair = _levels(rule, y1, y2)
     sides = (0,) if rule == BETWEEN else (1, -1)
     found = {side: [] for side in sides}
     breaks, flagged, measured, overloads = 0, 0.0, 0.0, 0
@@ -186,6 +200,11 @@ def flags(series: Series, start: float, end: float, rule: str, y1: float, y2: fl
                 flagged += float(lasts[at].sum())
                 found[side].append(_join(t[at], t[at] + lasts[at], v[at], v[at], at + i, at + i, part[at]))
     rows = [(*_join(*map(np.concatenate, zip(*parts)))[:4], side) for side, parts in found.items() if parts]
+    return _flags(rows, flagged, measured, overloads)
+
+
+def _flags(rows, flagged: float, measured: float, overloads: int) -> Flags:
+    """The stretches of every side together, oldest first."""
     if not rows:
         return Flags(*(np.empty(0),) * 4, np.empty(0, dtype=int), 0.0, measured, overloads)
     whole = [np.concatenate(q) for q in zip(*((*row[:4], np.full(len(row[0]), row[4])) for row in rows))]
@@ -202,3 +221,83 @@ def _join(start, end, low, high, first, last, part):
     a = np.r_[0, np.flatnonzero(split) + 1]
     z = np.r_[a[1:], len(start)] - 1
     return (start[a], end[z], np.minimum.reduceat(low, a), np.maximum.reduceat(high, a), first[a], last[z], part[a])
+
+
+# -- the meter's own log -----------------------------------------------------
+@dataclass(frozen=True)
+class Records:
+    """A log's records, in order: each is a lowest, average and highest over some time. NaN is an overload."""
+    start: np.ndarray
+    end: np.ndarray
+    low: np.ndarray
+    average: np.ndarray
+    high: np.ndarray
+    samples: np.ndarray
+
+    @cached_property
+    def middle(self) -> np.ndarray:
+        return (self.start + self.end) / 2
+
+    @cached_property
+    def after_gap(self) -> np.ndarray:
+        """True for a record that does not follow right after the one before it."""
+        return np.r_[False, self.start[1:] - self.end[:-1] > HOLE][:len(self.start)]
+
+
+def record_at(log: Records, when: float) -> int | None:
+    """The record of a moment, or None where the log has none."""
+    away = np.maximum(log.start - when, when - log.end)
+    i = int(np.argmin(away))
+    if away[i] <= TOUCH:
+        return i
+    later = np.flatnonzero(log.start > when)
+    return None if not len(later) or not later[0] or log.after_gap[later[0]] else i
+
+
+def records_between(log: Records, start: float, end: float) -> np.ndarray:
+    """The records with any part between two moments, by number. Only touching the range is not enough."""
+    inside = (log.end > start + TOUCH) & (log.start < end - TOUCH)
+    return np.flatnonzero(inside | (log.middle >= start) & (log.middle <= end) | (log.start <= start) & (log.end >= end))
+
+
+def log_summary(log: Records, start: float, end: float) -> Summary:
+    """Highest and lowest from the extremes. The average counts every sample, the pattern uses the averages."""
+    pick = records_between(log, start, end)
+    low, mean, high = log.low[pick], log.average[pick], log.high[pick]
+    over = np.isnan(low) | np.isnan(high)
+    known = np.r_[low, high]
+    known = known[~np.isnan(known)]
+    if not len(known):
+        return Summary(0, len(pick), math.nan, math.nan, math.nan, NO_REPEAT, math.nan)
+    good = ~np.isnan(mean)
+    average, repeat = math.nan, (NO_REPEAT, math.nan)
+    if good.any():
+        average = float(np.average(mean[good], weights=np.maximum(log.samples[pick][good], 1)))
+        part = Series()
+        for i, g in zip(pick, log.after_gap[pick]):
+            part.append(float(log.middle[i]), float(log.average[i]), bool(g))
+        repeat = _repeat(part, 0, len(pick), float(mean[good].min()), float(mean[good].max()), log.start[pick])
+    return Summary(len(pick) - int(over.sum()), int(over.sum()), float(known.max()), average, float(known.min()), *repeat)
+
+
+def log_flags(log: Records, start: float, end: float, rule: str, y1: float, y2: float = math.nan) -> Flags:
+    """The stretches of records with any part that could match a rule.
+
+    For how long is not known, so the times are the most it can have been.
+    """
+    low, high, hair = _levels(rule, y1, y2)
+    pick = records_between(log, start, end)
+    over = np.isnan(log.low[pick]) | np.isnan(log.high[pick])
+    bottom = np.where(np.isnan(log.low), log.high, log.low)[pick]          # of an overload, what is known
+    top = np.where(np.isnan(log.high), log.low, log.high)[pick]
+    begin, finish, part = log.start[pick], log.end[pick], np.cumsum(log.after_gap)[pick]
+    lasts, rows, flagged = finish - begin, [], np.zeros(len(pick), dtype=bool)
+    for side in (0,) if rule == BETWEEN else (1, -1):
+        with np.errstate(invalid="ignore"):
+            match = {0: lambda: (top >= low - hair) & (bottom <= high + hair),
+                     1: lambda: top > high + hair, -1: lambda: bottom < low - hair}[side]()
+        at = np.flatnonzero(match)
+        flagged |= match                                   # one record can be both above and below
+        if len(at):
+            rows.append((*_join(begin[at], finish[at], bottom[at], top[at], at, at, part[at])[:4], side))
+    return _flags(rows, float(lasts[flagged].sum()), float(lasts[~np.isnan(top)].sum()), int(over.sum()))

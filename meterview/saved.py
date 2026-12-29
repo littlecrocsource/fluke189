@@ -9,17 +9,20 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLineEdit,
-                               QPushButton, QScrollArea, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from . import theme
 from .data import number_text
 from .link import Link
-from .live import SHAPES, choices, label, span_text
+from .live import SHAPES
 from .logfile import LogFile
+from .measure import HOLE, Records, log_flags, log_summary, record_at
+from .measuring import CursorPage
 from .meters.base import MEASURES, PREFIX, LogRecord, Measure
-from .plot import TrendPlot, elapsed_text
+from .panel import MOST, FlagTable, Lower, moment_text
+from .plot import elapsed_text
+from .widgets import choices, label, span_text
 
-HOLE = 0.15               # records normally touch; more seconds than this between two is a gap
 DOWNLOAD = "Download from meter"
 
 
@@ -27,7 +30,9 @@ def value_text(value: float, prefix: str, decimals: int) -> str:
     return "OL" if math.isnan(value) else number_text(value / PREFIX[prefix], decimals)
 
 
-class SavedPage(QWidget):
+class SavedPage(CursorPage):
+    NOUN = "record"
+
     def __init__(self, link: Link, folder: Path):
         super().__init__()
         self.setObjectName("page")
@@ -37,6 +42,7 @@ class SavedPage(QWidget):
         self.index = 0                           # the record described under the plot
         self.held = False                        # a click keeps it there
         self.before_click = (0, False)
+        self.wanted = None                       # what self.measured was measured for
         self._build()
         link.log_progress.connect(self.on_progress)
         link.log_ready.connect(self.on_log)
@@ -56,14 +62,16 @@ class SavedPage(QWidget):
         tools.setSpacing(4)
         tools.addLayout(choices(self, SHAPES, "Band", self.set_style))
         tools.addStretch()
+        self.cursor_button = QPushButton("Cursors", checkable=True, toggled=lambda on: self.cursors.show(on))
         self.note_button = QPushButton("Add note", clicked=self.ask_note)
         self.export_button = QPushButton("Export CSV", clicked=self.export)
         self.image_button = QPushButton("Save image", clicked=self.save_image)
-        for button in (self.note_button, self.export_button, self.image_button):
+        for button in (self.cursor_button, self.note_button, self.export_button, self.image_button):
             tools.addWidget(button)
         main.addLayout(tools)
-        self.plot = TrendPlot()
-        self.plot.setMinimumHeight(240)
+        self.make_plot()
+        main.addWidget(self.make_cursor_row())
+        self.plot.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)      # takes what is left
         self.plot.setAccessibleName("The meter's log over time")
         self.plot.moved.connect(self.draw)
         self.plot.view.fit.connect(self.on_double_click)
@@ -83,11 +91,42 @@ class SavedPage(QWidget):
         under.addStretch()
         under.addWidget(self.hint)
         main.addLayout(under)
+        inside = QWidget(objectName="page")
+        below = QVBoxLayout(inside)
+        below.setContentsMargins(0, 0, 0, 0)
+        below.setSpacing(8)
+        below.addWidget(self.make_measurements())
+        below.addWidget(self._flagged())
+        self.lower = Lower(inside)
+        main.addWidget(self.lower)
         row.addLayout(main, 1)
+        self.panel.moment = self.flag_table.list.moment = self.moment
+        self.flag_table.list.most = MOST
+        self.cursors.changed.connect(self.on_cursors)
+
+    def _flagged(self):
+        """The flagged stretches, there only while a rule is chosen."""
+        self.flagged = QWidget()
+        col = QVBoxLayout(self.flagged)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(4)
+        top = QHBoxLayout()
+        self.flag_title, self.flag_where = label("", "bold"), label("", "small")
+        self.flag_where.setMinimumWidth(1)
+        top.addWidget(self.flag_title)
+        top.addStretch()
+        top.addWidget(self.flag_where)
+        col.addLayout(top)
+        self.flag_table = FlagTable()
+        self.flag_table.setFixedHeight(4 * 36)
+        col.addWidget(self.flag_table)
+        return self.flagged
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.hint.setVisible(self.width() >= 1250)
+        self.lower.setMaximumHeight(max(Lower.LEAST, self.height() // 2))        # the plot comes first
+        self.fit_cursor_row()
+        self.hint.setVisible(self.width() >= 1400)          # or it would cut off the record beside it
 
     def _side(self):
         side = QWidget(objectName="side")
@@ -200,7 +239,9 @@ class SavedPage(QWidget):
 
     def show_file(self, file: LogFile | None = None):
         """Show a newly opened log, or the empty screen."""
+        same = bool(file and self.file and file.measure and file.measure == self.file.measure)
         self.file, self.unsure, self.held = file, "", False
+        self.measured = self.wanted = None
         for button in (self.note_button, self.export_button, self.image_button):
             button.setEnabled(file is not None)
         self.plot.clear_marks()
@@ -218,19 +259,36 @@ class SavedPage(QWidget):
             self.ends = np.array([file.since_start(x.end) for x in r]) + self.origin
             self.lows, self.averages, self.highs = (np.array([getattr(x, name) for x in r])
                                                     for name in ("low", "average", "high"))
+            self.records = Records(self.starts, self.ends, self.lows, self.averages, self.highs,
+                                   np.array([x.samples for x in r], dtype=float))
             sizes = np.nan_to_num(np.fmax(np.abs(self.lows), np.abs(self.highs)), nan=-1.0)
             self.prefix = r[int(np.argmax(sizes))].prefix          # the axis uses the largest reading's
+            self.ranges = self._ranges(r)
+            self.cursors.recorded = self.starts[0], self.ends.max()
             self.plot.show_elapsed(file.started is None)
             for at, text in file.notes:
                 self.plot.add_note(self.origin + at, text)
             peaks = np.nan_to_num(self.highs, nan=-np.inf)
             self.index = int(np.argmax(peaks))
             self.show_choice()
+            self.cursors.clear(("X1", "X2"))     # moments of another log
+            if not same:
+                self.cursors.forget_levels()
             self.fit()
         else:
             self.measuring.setCurrentIndex(-1)
         self.show_details()
         self.show_messages()
+        self.show_cursors()
+
+    @staticmethod
+    def _ranges(records) -> list[tuple]:
+        """(largest value, prefix, decimals) of every range the meter used, smallest first."""
+        largest = {}
+        for r in records:
+            size = np.fmax(abs(r.low), abs(r.high))
+            largest[r.prefix, r.decimals] = float(np.fmax(size, largest.get((r.prefix, r.decimals), 0.0)))
+        return sorted((size, prefix, decimals) for (prefix, decimals), size in largest.items())
 
     def show_choice(self):
         m = self.file.measure
@@ -273,6 +331,8 @@ class SavedPage(QWidget):
         name = self.prefix + m.unit if m else f"{self.prefix}?  (unit not known)"
         self.plot.set_unit(name, PREFIX[self.prefix])
         self.show_record()
+        self.show_levels()
+        self.show_measured()
 
     def with_unit(self, value: float, r: LogRecord) -> str:
         return f"{value_text(value, r.prefix, r.decimals)} {self.unit(r.prefix)}"
@@ -289,8 +349,17 @@ class SavedPage(QWidget):
             f"Record {self.index + 1}", self.clock(self.index), f"Min {low}", f"Avg {average}",
             f"Max {high} {self.unit(r.prefix)}", f"{r.samples:,} reading{'' if r.samples == 1 else 's'}")))
         self.line.setValue(self.middle(self.index))
-        self.hint.setText("Held on this record. Click again to let go" if self.held
-                          else "Point at the plot to read any record, click to hold it")
+        self.show_hint()
+
+    def show_hint(self):
+        """A click moves the selected cursor, if there is one. Otherwise it holds a record."""
+        if not self.file:
+            self.hint.setText("")
+        elif self.moving:
+            self.hint.setText("Held on this record" if self.held else "Point at the plot to read any record")
+        else:
+            self.hint.setText("Held on this record. Click again to let go" if self.held
+                              else "Point at the plot to read any record, click to hold it")
 
     def show_messages(self):
         file, said = self.file, []
@@ -333,8 +402,11 @@ class SavedPage(QWidget):
         holes = 2 * (np.flatnonzero(s[1:] - e[:-1] > HOLE) + 1)
         pairs = [np.column_stack([a, b]).ravel() for a, b in
                  ((s, e), *((v[seen], v[seen]) for v in (self.lows, self.averages, self.highs)))]
-        self.plot.draw([np.insert(q, holes, np.nan) for q in pairs], start, end, False)
+        # while a level is dragged the axis holds still, or it would run away from the mouse
+        still = self.cursors.dragging in ("Y1", "Y2")
+        self.plot.draw([np.insert(q, holes, np.nan) for q in pairs], start, end, still, self.cursors.levels)
         self.plot.draw_gaps(self.blanks(), start, end)
+        self.measure()
 
     def set_style(self, shape: str):
         self.plot.shape = shape
@@ -365,14 +437,92 @@ class SavedPage(QWidget):
     def on_click(self, when: float):
         if self.file:
             self.before_click = (self.index, self.held)
-            self.held = not self.held
-            self.show_record()
+            if not self.moving:
+                self.held = not self.held
+                self.show_record()
 
     def on_double_click(self):
         if self.file:
             self.index, self.held = self.before_click      # its first click was not meant to hold
             self.show_record()
             self.fit()
+
+    # -- cursors: what CursorPage asks for ---------------------------------
+    @property
+    def filled(self) -> bool:
+        return self.file is not None
+
+    @property
+    def moving(self) -> bool:
+        """Does a click move a cursor?"""
+        return self.cursors.value(self.cursors.selected) is not None if self.cursors.selected else False
+
+    def snap_time(self, when: float, past: float | None) -> float:
+        i, middle = record_at(self.records, when), self.records.middle
+        if i is None:                            # where the log has no record: exactly there
+            return when
+        up = past is not None and when > past
+        if past is not None and (middle[i] <= past if up else middle[i] >= past):
+            i = min(max(i + (1 if up else -1), 0), len(middle) - 1)
+        return float(middle[i])
+
+    def at_cursor(self, name: str):
+        when = self.cursors.value(name)
+        if when is None:
+            return None
+        i = record_at(self.records, when)
+        return when, None if i is None else float(self.averages[i])
+
+    def moment(self, t: float, brief=False) -> str:
+        return elapsed_text(t, 0.1) if self.file.started is None else moment_text(t, brief)
+
+    def text(self, value: float) -> str:
+        """As the meter would show it: in the smallest range it used in this log that has room for it."""
+        if math.isnan(value):
+            return "-"
+        size, prefix, decimals = next((r for r in self.ranges if r[0] >= abs(value) * (1 - 1e-9)), self.ranges[-1])
+        return f"{value_text(value, prefix, decimals)} {self.unit(prefix)}"
+
+    def digits(self) -> int:
+        """Of the finest range in the log, in the axis's unit."""
+        finest = max(d - math.log10(PREFIX[p]) for _, p, d in self.ranges)
+        return max(0, min(9, round(finest + math.log10(PREFIX[self.prefix]))))
+
+    def unit_name(self) -> str:
+        return self.unit(self.prefix) if self.file else ""
+
+    def plot_scale(self) -> float:
+        return PREFIX[self.prefix]
+
+    def on_cursors(self):
+        self.show_cursors()
+        self.show_hint()
+        if not self.cursors.dragging:            # fits the axis to the levels
+            self.draw()
+        self.measure()
+
+    def on_rule(self, on: bool):
+        self.flagged.setVisible(on)
+        self.lower.setVisible(self.cursors.shown)
+
+    def measure(self):
+        """A log has 995 records at the most, so this never needs the background."""
+        if not (self.file and self.cursors.shown):
+            self.shade.show_flags(None)
+            return
+        between, start, end = self.asked_range()
+        rule, levels = self.ready_rule()
+        wanted = between, start, end, rule, *levels
+        if wanted != self.wanted:
+            self.wanted = wanted
+            self.measured = (between, rule, log_summary(self.records, start, end),
+                             log_flags(self.records, start, end, rule, *levels) if rule else None)
+        self.show_measured()
+
+    def show_list(self, title, where, found, rule, message):
+        self.flag_title.setText(title)
+        self.flag_where.setText(where)
+        self.flag_table.show_flags(found, rule, message, self.text)
 
     # -- what the person adds ----------------------------------------------
     def keep(self, change) -> bool:
@@ -387,7 +537,8 @@ class SavedPage(QWidget):
 
     def ask_note(self):
         if not self.held:
-            self.say("Click a record in the plot first. The note goes there.")
+            self.say("Turn Cursors off and click a record in the plot first. The note goes there." if self.moving
+                     else "Click a record in the plot first. The note goes there.")
             return
         text, ok = QInputDialog.getText(self, "Add note", f"Note on record {self.index + 1}, {self.clock(self.index)}")
         if ok and text.strip():
