@@ -105,6 +105,50 @@ class Band(pg.GraphicsObject):
         painter.fillPath(self.path, QBrush(shade))
 
 
+class Shade(pg.GraphicsObject):
+    """Tints the flagged stretches over the whole height. Even one reading is wide enough to see."""
+
+    LEAST = 3             # pixels
+
+    def __init__(self, color):
+        super().__init__()
+        self.color, self.found = QColor(color), None
+        self.color.setAlphaF(0.16)
+        self.setZValue(-6)
+
+    def show_flags(self, found):
+        if found is not self.found:
+            self.found = found
+            self.update()
+
+    def viewRangeChanged(self):
+        self.prepareGeometryChange()
+
+    def boundingRect(self):
+        return self.viewRect() or QRectF()
+
+    def blocks(self, side) -> list[tuple[float, float]]:
+        """The stretches in view on one side of the levels. Those that share pixels become one."""
+        (left, right), pixel = self.getViewBox().viewRange()[0], self.getViewBox().viewPixelSize()[0]
+        pick = (self.found.side == side) & (self.found.end >= left) & (self.found.start <= right)
+        start, end = self.found.start[pick], self.found.end[pick]
+        if not len(start):
+            return []
+        room = np.maximum(0, self.LEAST * pixel - (end - start)) / 2
+        start, end = start - room, end + room
+        first = np.r_[0, np.flatnonzero(start[1:] > end[:-1]) + 1]
+        last = np.r_[first[1:], len(start)] - 1
+        return list(zip(np.maximum(start[first], left).tolist(), np.minimum(end[last], right).tolist()))
+
+    def paint(self, painter, *_):
+        if self.found is None or not len(self.found):
+            return
+        box = self.boundingRect()
+        for side in (-1, 0, 1):                  # a spike over the top shows inside a stretch under the bottom
+            for a, b in self.blocks(side):
+                painter.fillRect(QRectF(a, box.top(), b - a, box.height()), self.color)
+
+
 class TrendView(pg.ViewBox):
     """Scroll zooms time, drag moves it, double-click goes back to following."""
 

@@ -116,6 +116,20 @@ def test_thinning_keeps_a_single_spike():
     assert 1.0 < np.nanmax(avg) < 1.1
 
 
+def test_thinning_in_parts_changes_nothing(monkeypatch):
+    s, t = Series(), 0.0
+    for i in range(3000):
+        gap = i % 700 == 650
+        t += 0.25 + 20 * gap
+        s.append(t, math.nan if i % 500 < 9 else math.sin(i / 30) + (i == 1234), gap)
+    for window in (0, 15):
+        monkeypatch.setattr("meterview.data.CHUNK", 10_000)
+        whole = s.thin(20, 700, 200, window)
+        monkeypatch.setattr("meterview.data.CHUNK", 77)
+        for a, b in zip(whole, s.thin(20, 700, 200, window)):
+            np.testing.assert_allclose(a, b, rtol=1e-9, atol=1e-12)
+
+
 def test_no_line_across_a_gap():
     s = Series()
     for t in (0, 1, 2, 60, 61):

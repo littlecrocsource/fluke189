@@ -222,6 +222,23 @@ def test_a_pattern_is_not_measured_across_a_gap_or_an_overload():
     assert summary(series(lost), 0, 1e6).repeat == NO_REPEAT
 
 
+@pytest.mark.parametrize("size", [1, 7, 100])
+def test_working_in_chunks_changes_nothing(monkeypatch, size):
+    """Stretches, gaps, overloads and cycles that lie across the edge of a chunk."""
+    rng = np.random.default_rng(5)
+    v = np.round(np.sin(np.arange(700) / 9) + rng.normal(0, 0.1, 700), 3)
+    v[rng.integers(0, 700, 12)] = NAN
+    s = series(v, gaps={int(i): 5.0 for i in rng.integers(1, 700, 4)})
+    asked = [(ABOVE, 0.5), (BELOW, 0.5), (OUTSIDE, -0.5, 0.6), (BETWEEN, -0.5, 0.6)]
+    whole = summary(s, 10, 170), [flags(s, 10, 170, *q) for q in asked]
+    monkeypatch.setattr(measure, "CHUNK", size)
+    parts = summary(s, 10, 170), [flags(s, 10, 170, *q) for q in asked]
+    assert whole[0].repeat == FOUND
+    for a, b in [(vars(whole[0]), vars(parts[0])), *((vars(a), vars(b)) for a, b in zip(whole[1], parts[1]))]:
+        for key in a:
+            assert a[key] == b[key] if isinstance(a[key], str) else np.allclose(a[key], b[key], rtol=1e-12, equal_nan=True), key
+
+
 # -- size ------------------------------------------------------------------
 def test_five_days_of_readings_are_quick():
     n = 5 * 86400 * 4

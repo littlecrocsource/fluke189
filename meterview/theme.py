@@ -70,6 +70,10 @@ QTableWidget {{ background: {BG}; border: 0; gridline-color: transparent; }}
 QHeaderView {{ background: {BG}; }}
 QHeaderView::section {{ background: {BG}; color: {SOFT}; border: 0; border-bottom: 1px solid {EDGE}; }}
 QTableWidget::item {{ border-bottom: 1px solid {LINE}; padding: 0 4px; }}
+QTableView#flagged {{ background: {BG}; border: 0; font-family: {MONO}; }}
+QTableView#flagged::item {{ border-bottom: 1px solid {LINE}; padding: 0; }}
+QTableView#flagged QHeaderView::section {{ padding: 0 3px; }}
+QFrame#rule {{ background: {LINE}; border: 0; }}
 QToolTip {{ background: {FIELD}; color: {TEXT}; border: 1px solid {EDGE}; padding: 6px; }}
 QScrollBar:vertical {{ background: {BG}; width: 12px; }}
 QScrollBar::handle:vertical {{ background: {EDGE}; border-radius: 5px; min-height: 30px; }}

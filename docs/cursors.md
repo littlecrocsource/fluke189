@@ -38,6 +38,8 @@ A crossing only counts after going back past 20% of the peak to peak, so noise i
 Use the median. Show it only with at least two repeats, most of them within 20% of the
 median. Otherwise say "No repeat found". If it is shorter than 4 readings, say "Too fast
 to measure". Never guess a frequency.
+No repeat is measured across a gap or an overload. A lone tall spike moves the middle and
+can hide a pattern: put X1 and X2 around a part without it.
 
 **Flags.** Off, above Y1, below Y1, outside Y1 and Y2, between Y1 and Y2. Flagged
 stretches are shaded and listed in their own tab with start, how long, and the peak.
@@ -45,6 +47,8 @@ stretches are shaded and listed in their own tab with start, how long, and the p
 - Stretches less than 1 second apart are joined, if they are on the same side.
 - With "outside", above and below are separate stretches and the list says which. A
   spike over the top must not disappear into a long stretch under the bottom.
+- "Lasted" is start to finish, like the shading, joined dips included. The total time and
+  the share count only the readings that really match, so rows can add up to more.
 - One flagged reading lasts one reading interval. One-reading spikes are always listed.
 - A gap ends a stretch. Gaps and overloads count toward no time and no average. If the
   range has overloads, say how many, because they may be over the threshold.

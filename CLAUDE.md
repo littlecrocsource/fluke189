@@ -11,6 +11,7 @@ any function, any recording, not built around one measurement problem.
     QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
 
 Read `docs/protocol.md` before touching anything that talks to the meter.
+Read `docs/cursors.md` before touching the cursors or measurements.
 `docs/mockup/*.png` is the approved design. The `.dc.html` files next to it are for
 reading (exact colors, sample math such as auto-align); they do not run on their own.
 
@@ -34,8 +35,13 @@ reading (exact colors, sample math such as auto-align); they do not run on their
 - `meterview/data.py`: `Series` (memory, gaps, thinning), `Stats`, `Conversion`, `Recorder`.
 - `meterview/logfile.py`: a saved log's `.bin` and the CSV next to it.
 - `meterview/runs.py`: opens any recording and does the comparing, without a screen.
+- `meterview/measure.py`: the cursors' math, without a screen. Works in chunks, as `thin()`
+  does: numpy steps over days of readings at once make the screen stutter.
+- `meterview/cursors.py`: the X1, X2, Y1 and Y2 lines on a plot.
+- `meterview/panel.py`: the measurements under the plot, the flagged list, and the worker
+  that measures long ranges in the background.
 - `meterview/plot.py`, `live.py`, `saved.py`, `compare.py`, `app.py`, `theme.py`: plot,
-  the three screens, window, colors.
+  the three screens, window, colors. `widgets.py`: small pieces they share.
 - `fluke189.py`: the older command-line tool. Its `decode_log` is correct on real logs.
 - `hardware/`: perfboard layout for the IR cable. Working values: 150 ohm for the LED,
   two 10k in parallel for the pull-up. Being finished separately.
@@ -44,9 +50,12 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
 
 ## Status
 
-1. Live: works on the real meter (Dec 28, 2026)
+1. Live: works on the real meter (Dec 28, 2026). Cursors, measurements and flags (Dec 29,
+   2026) are built and tested on sample data, not yet on the real meter.
 2. Saved log: works on the real meter (Dec 28, 2026)
 3. Compare: built and tested on sample data and saved recordings. Not yet tried by the owner.
+
+Next, once the owner has tried Live's cursors: the same row and panel on Saved log.
 
 ## Saved log, as agreed with the owner
 

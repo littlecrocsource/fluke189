@@ -6,86 +6,31 @@ import math
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QComboBox, QFileDialog, QGridLayout,
-                               QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QPushButton,
-                               QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
+                               QHBoxLayout, QHeaderView, QInputDialog, QLineEdit, QPushButton,
+                               QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 from PySide6.QtGui import QColor
 
-from . import cursors, theme
+from . import cursors, measure, theme
 from .data import Conversion, Recorder, Series, Stats, number_text
 from .cursors import Cursors
 from .link import Link
 from .measure import reading_at
 from .meters.base import PREFIX, Reading
-from .plot import TrendPlot
+from .panel import NEEDS, RULE_NAMES, RULES, FlagTable, Lower, Panel, Worker, lacking
+from .plot import Shade, TrendPlot
+from .widgets import Toolbar, choices, clock, label, restyle, span_text
 
 SPANS = [("1 min", 60), ("10 min", 600), ("1 hour", 3600), ("8 hours", 28800), ("All", None)]
 SHAPES = [("Band", "Band"), ("Lines", "Lines")]       # lowest, average and highest, drawn two ways
 RATES = [("0.25 s", 0.25), ("1 s", 1), ("10 s", 10), ("1 min", 60)]
 STOPS = [("Never", None), ("1 hour", 3600), ("8 hours", 28800), ("24 hours", 86400)]
+RATE_HINT = "Live view gets about 4 readings a second. Shorter spikes only show in the meter's own log."
 WORDS = {"V": "volts", "A": "amps", "Ω": "ohms", "Hz": "hertz"}
+AT_ONCE = 200_000         # readings measured without the background: about 15 ms
 TYPING = 600              # milliseconds without a key before a typed level is used
 BAND_PARTS = 60           # the band's lowest and highest cover this fraction of the time shown
-
-
-def span_text(seconds: float) -> str:
-    seconds = round(seconds)
-    if seconds < 60:
-        return f"{seconds} s"
-    if seconds < 3600:
-        return f"{seconds // 60} min {seconds % 60:02d} s"
-    return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
-
-
-def clock(t: float) -> str:
-    return dt.datetime.fromtimestamp(t).strftime("%H:%M:%S")
-
-
-def label(text="", role="", name="") -> QLabel:
-    made = QLabel(text)
-    if role:
-        made.setProperty("role", role)
-    if name:
-        made.setObjectName(name)
-    return made
-
-
-def restyle(widget):
-    widget.style().unpolish(widget)
-    widget.style().polish(widget)
-
-
-def choices(parent, options, picked, action):
-    """A row of buttons where one is pressed."""
-    row, group = QHBoxLayout(), QButtonGroup(parent)
-    row.setSpacing(4)
-    for name, value in options:
-        button = QPushButton(name, checkable=True, checked=value == picked)
-        button.clicked.connect(lambda _=False, v=value: action(v))
-        group.addButton(button)
-        row.addWidget(button)
-    return row
-
-
-class Toolbar(QWidget):
-    """One row of tools, or two when the window is narrow."""
-
-    def __init__(self):
-        super().__init__()
-        self.row = QBoxLayout(QBoxLayout.LeftToRight, self)
-        self.row.setContentsMargins(0, 0, 0, 0)
-
-    def minimumSizeHint(self):
-        return QSize(560, 42)
-
-    def resizeEvent(self, event):
-        needs = sum(self.row.itemAt(i).sizeHint().width() for i in range(self.row.count())) + 16
-        way = QBoxLayout.LeftToRight if self.width() >= needs else QBoxLayout.TopToBottom
-        if way != self.row.direction():
-            self.row.setDirection(way)
-            self.setMinimumHeight(self.row.sizeHint().height())
-            self.updateGeometry()
 
 
 class CursorButton(QPushButton):
@@ -123,6 +68,9 @@ class LivePage(QWidget):
         self.conversion = Conversion()
         self.span, self.follow, self.paused = 600, True, False
         self.drawn = 0.0                         # the moment the plot was last drawn for
+        self.generation = 0                  # goes up when the plot starts again
+        self.measured = None                     # what was last measured: see measure()
+        self.asked, self.wanted, self.order = None, None, 0
         self.unit = None
         self.overloading = False
         self.gap_event = None
@@ -148,6 +96,11 @@ class LivePage(QWidget):
         self.cursors = Cursors(self.plot, self.snap)
         main.addWidget(self._cursor_row())
         self.plot.setMinimumHeight(240)
+        self.plot.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)      # takes what is left, never less than that
+        self.shade = Shade(theme.LEVEL)
+        self.plot.addItem(self.shade, ignoreBounds=True)
+        self.worker = Worker(self)
+        self.worker.done.connect(self.on_measured)
         self.plot.setAccessibleName("Trend of the readings over time")
         self.plot.moved.connect(self.on_moved)
         self.plot.view.fit.connect(self.fit)
@@ -158,20 +111,32 @@ class LivePage(QWidget):
         under.addStretch()
         under.addWidget(self.hint)
         main.addLayout(under)
-        main.addWidget(self._measurements())
-        main.addLayout(self._tables())
+        inside = QWidget(objectName="page")
+        below = QVBoxLayout(inside)
+        below.setContentsMargins(0, 0, 0, 0)
+        below.setSpacing(8)
+        below.addWidget(self._measurements())
+        below.addLayout(self._tables())
+        self.lower = Lower(inside)
+        main.addWidget(self.lower)
         row.addLayout(main, 1)
         self.cursors.changed.connect(self.on_cursors)
         self.show_cursors()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        for text, needs in ((self.rate_hint, 1250), (self.cursor_hint, 1300)):
-            text.setVisible(self.width() >= needs)
+        self.lower.setMaximumHeight(max(Lower.LEAST, self.height() // 2))        # the plot comes first
+        room = self.width() - 306 - 48           # beside the numbers, inside the margins
+        for item in self.row_words:
+            item.setVisible(room >= 720)
+        self.flag_word.setText("Flag readings" if room >= 720 else "Flag")
+        self.cursor_hint.setVisible(room >= 1040)
+        self.cursor_row.arrange()
         self.show_hint()
 
     def show_hint(self):
         self.hint.setVisible(self.width() >= 1400 and not self.cursors.shown)
+        self.rate_hint.setVisible(self.width() >= (900 if self.flag_tab.isChecked() else 1250))
 
     def _combo(self, options, picked, action, name):
         box = QComboBox()
@@ -290,18 +255,23 @@ class LivePage(QWidget):
 
     def _cursor_row(self):
         self.cursor_row = Toolbar()
-        self.cursor_buttons, self.level_boxes = {}, {}
+        self.cursor_buttons, self.row_words = {}, []           # the words are left out in a narrow window
         row = QHBoxLayout()
         row.setSpacing(4)
         for title, role, names in (("Time", "time", ("X1", "X2")), ("Level", "level", ("Y1", "Y2"))):
-            row.addWidget(label(title, role))
-            row.addSpacing(6)
+            self.row_words.append(label(title, role))
+            self.row_words[-1].setContentsMargins(0, 0, 6, 0)
+            row.addWidget(self.row_words[-1])
             for name in names:
                 self.cursor_buttons[name] = CursorButton(name, self.cursors)
                 row.addWidget(self.cursor_buttons[name])
             row.addSpacing(18)
-        row.addStretch()
         more = QHBoxLayout()
+        self.flag_word = label("Flag readings", "soft")
+        more.addWidget(self.flag_word)
+        self.flag_rule = self._combo(RULES, None, self.set_rule, "Flag readings")
+        self.flag_rule.setToolTip("Flag readings")
+        more.addWidget(self.flag_rule)
         more.addWidget(QPushButton("Clear", clicked=self.clear_cursors))
         more.addStretch()
         self.cursor_hint = label("", "small")
@@ -313,25 +283,18 @@ class LivePage(QWidget):
 
     def _measurements(self):
         self.measurements = QWidget()
-        cols = QHBoxLayout(self.measurements)
-        cols.setContentsMargins(0, 0, 0, 0)
-        cols.addStretch(2)
-        grid = QGridLayout()
-        grid.setVerticalSpacing(6)
-        grid.addWidget(label("Level, Y1 and Y2", "level"), 0, 0, 1, 2)
-        self.level_names = {}
-        for i, name in enumerate(("Y1", "Y2"), 1):
-            box = self.level_boxes[name] = QLineEdit(placeholderText="Off", alignment=Qt.AlignRight)
-            box.setProperty("role", "level")
-            box.setFixedWidth(120)
-            box.setAccessibleName(f"{name} level")
+        col = QVBoxLayout(self.measurements)
+        col.setContentsMargins(0, 0, 0, 0)
+        self.panel = Panel()
+        col.addWidget(self.panel)
+        line = QFrame(objectName="rule")
+        line.setFixedHeight(1)
+        col.addWidget(line)
+        self.level_boxes = self.panel.boxes
+        for name, box in self.level_boxes.items():
             wait = QTimer(box, singleShot=True, interval=TYPING, timeout=lambda n=name: self.type_level(n))
             box.textEdited.connect(lambda _, w=wait: w.start())
             box.editingFinished.connect(lambda n=name, w=wait: (w.stop(), self.type_level(n)))
-            self.level_names[name] = label(name, "soft")
-            grid.addWidget(self.level_names[name], i, 0)
-            grid.addWidget(box, i, 1, Qt.AlignRight)
-        cols.addLayout(grid, 1)
         return self.measurements
 
     def _tables(self):
@@ -341,13 +304,14 @@ class LivePage(QWidget):
         top.setSpacing(20)
         self.event_tab = QPushButton("Events", checkable=True, checked=True)
         self.reading_tab = QPushButton("All readings", checkable=True)
-        for tab in (self.event_tab, self.reading_tab):
+        self.flag_tab = QPushButton("Flagged", checkable=True, visible=False)
+        for tab in (self.event_tab, self.reading_tab, self.flag_tab):
             tab.setProperty("role", "tab")
             group.addButton(tab)
             top.addWidget(tab)
-        self.event_tab.toggled.connect(lambda _: self.fill_table())
+            tab.toggled.connect(lambda on: self.show_tab() if on else None)
         top.addStretch()
-        self.rate_hint = label("Live view gets about 4 readings a second. Shorter spikes only show in the meter's own log.", "small")
+        self.rate_hint = label(RATE_HINT, "small")
         self.rate_hint.setMinimumWidth(1)
         top.addWidget(self.rate_hint)
         col.addLayout(top)
@@ -364,8 +328,11 @@ class LivePage(QWidget):
         head.setSectionResizeMode(2, QHeaderView.Stretch)
         self.table.setColumnWidth(0, 130)
         self.table.setColumnWidth(1, 220)
-        self.table.setFixedHeight(4 * 36)
-        col.addWidget(self.table)
+        self.flag_table = FlagTable()
+        self.flag_table.hide()
+        for table in (self.table, self.flag_table):
+            table.setFixedHeight(4 * 36)
+            col.addWidget(table)
         return col
 
     # -- numbers -----------------------------------------------------------
@@ -427,6 +394,8 @@ class LivePage(QWidget):
             if self.unit is not None:
                 self.log_event(t, "Function changed", f"{self.unit or 'Unknown'} to {got.unit}. The plot starts again.")
                 self.series.clear()
+                self.generation += 1
+                self.measured = None
                 self.stats.reset()
                 self.plot.clear_marks()
                 self.cursors.forget_levels()
@@ -493,6 +462,8 @@ class LivePage(QWidget):
         self.show_recording(now)
         if not self.paused and self.series.n:
             self.draw(now)
+        elif self.series.n:
+            self.measure()
         if self.reading_tab.isChecked() and not self.paused:
             self.fill_table()
 
@@ -546,8 +517,22 @@ class LivePage(QWidget):
             gaps.append((self.last_time, now, f"No reading, {span_text(now - self.last_time)} so far"))
         self.plot.draw_gaps(gaps, start, end)
         self.show_levels()
+        self.measure()
+
+    def show_tab(self):
+        flags = self.flag_tab.isChecked()
+        self.table.setVisible(not flags)
+        self.flag_table.setVisible(flags)
+        self.show_hint()
+        if flags:
+            self.show_measured()
+        else:
+            self.rate_hint.setText(RATE_HINT)
+            self.fill_table()
 
     def fill_table(self):
+        if self.flag_tab.isChecked():
+            return                               # that list fills itself: show_measured()
         if self.event_tab.isChecked():
             rows = [(clock(t), kind, text, color) for t, kind, text, color in self.events[:200]]
             if not rows:
@@ -605,6 +590,7 @@ class LivePage(QWidget):
         self.show_cursors()
         if self.paused and self.series.n and not self.cursors.dragging:      # nothing else would fit the axis
             self.draw(self.drawn)
+        self.measure()
 
     def show_cursors(self):
         """The row and the boxes, as the cursors are now."""
@@ -618,6 +604,7 @@ class LivePage(QWidget):
                                  else "Turn on a cursor to measure")
         self.plot.view.setCursor(Qt.CrossCursor if lines.shown and lines.selected else Qt.ArrowCursor)
         self.show_levels(moved=True)
+        self.show_rule()
 
     def level_text(self, value: float) -> str:
         """A level as the display would show it, with up to 2 more digits if it was typed with more."""
@@ -630,9 +617,10 @@ class LivePage(QWidget):
         """Keep the boxes up to date, but never write over what is being typed or is marked wrong."""
         for button in self.cursor_buttons.values():
             button.setEnabled(self.series.n > 0)
+        self.flag_rule.setEnabled(self.series.n > 0)
         unit = self.unit_name().split(" ")[0]
         for name, box in self.level_boxes.items():
-            self.level_names[name].setText(f"{name}, {WORDS.get(unit, unit)}" if unit else name)
+            self.panel.names[name].setText(f"{name}, {WORDS.get(unit, unit)}" if unit else name)
             box.setEnabled(self.series.n > 0)
             value = self.cursors.value(name)
             text = "" if value is None else self.level_text(value)
@@ -670,6 +658,94 @@ class LivePage(QWidget):
                 self.cursors.turn(name, False)
             else:
                 self.cursors.put(name, level)
+
+    # -- measurements ------------------------------------------------------
+    def set_rule(self, rule):
+        """Flag readings, turning on the levels the rule needs."""
+        for name in NEEDS[rule]:
+            if self.cursors.value(name) is None:
+                self.cursors.turn(name, True)
+        self.show_rule()
+        if rule:
+            self.flag_tab.setChecked(True)
+        self.measure()
+
+    def show_rule(self):
+        """The tab is there only while readings are being flagged."""
+        on = bool(self.cursors.shown and self.flag_rule.currentData())
+        if not on and self.flag_tab.isChecked():
+            self.event_tab.setChecked(True)
+        self.flag_tab.setVisible(on)
+
+    def measure(self):
+        """Measure again if the readings, the cursors or the rule changed since the last time.
+
+        A long range is measured in the background, and the last numbers stay until it is done.
+        """
+        if not (self.cursors.shown and self.series.n):
+            self.shade.show_flags(None)
+            return
+        x1, x2, y1, y2 = (self.cursors.value(name) for name in cursors.NAMES)
+        between = None not in (x1, x2)
+        start, end = sorted((x1, x2)) if between else map(float, self.plot.view.viewRange()[0])
+        rule = self.flag_rule.currentData()
+        ready = rule if rule and not lacking(rule, y1, y2) else None
+        levels = (y1, y2 if len(NEEDS[ready]) > 1 else math.nan) if ready else ()
+        a, b = measure.readings_between(self.series, start, end)
+        wanted = self.generation, a, b, ready, *levels[:len(NEEDS[ready])]
+        if wanted != self.wanted:
+            series, part, order = self.series.frozen(), self.generation, self.order + 1
+
+            def job():
+                return (order, part, between, ready, measure.summary(series, start, end),
+                        measure.flags(series, start, end, ready, *levels) if ready else None)
+
+            if b - a <= AT_ONCE:
+                self.wanted, self.order = wanted, order
+                self.on_measured(job())
+                return
+            # what the person changed cannot wait, but new readings alone can
+            asked = self.generation, x1, x2, ready, levels, self.span, self.follow or (start, end)
+            if self.worker.ask(job, asked != self.asked):
+                self.wanted, self.order, self.asked = wanted, order, asked
+        self.show_measured()
+
+    def on_measured(self, result):
+        order, part, *_ = result
+        if part == self.generation and (self.measured is None or order > self.measured[0]):
+            self.measured = result
+            self.show_measured()
+
+    def show_measured(self):
+        if not self.cursors.shown:
+            return
+        between, rule, got, found = self.measured[2:] if self.measured else (False, None, None, None)
+        chosen, (y1, y2) = self.flag_rule.currentData(), map(self.cursors.value, ("Y1", "Y2"))
+        lacks = lacking(chosen, y1, y2)
+        if rule != chosen or lacks:              # those stretches belong to another rule
+            found = None
+        self.panel.show_time([self.at_cursor(name) for name in ("X1", "X2")], self.text)
+        self.panel.show_readings(got, between, bool(chosen), self.text)
+        self.panel.show_level(y1, y2, chosen, found, self.text)
+        self.shade.show_flags(found)
+        if not chosen:
+            return
+        self.flag_tab.setText(RULE_NAMES[chosen] + (f" ({len(found):,})" if found is not None else ""))
+        if self.flag_tab.isChecked():
+            where = "Between X1 and X2" if between else "Over the time shown"
+            if chosen == measure.OUTSIDE and found:
+                where = f"{sum(found.side > 0):,} above, {sum(found.side < 0):,} below. {where}"
+            self.rate_hint.setText(where)
+            self.flag_table.show_flags(found, chosen, lacks or ("Measuring" if found is None
+                                                                else "No reading matches in this range"), self.text)
+
+    def at_cursor(self, name: str):
+        """The time and the reading at an X cursor: None if it is off, and no value inside a gap."""
+        when = self.cursors.value(name)
+        if when is None:
+            return None
+        i = reading_at(self.series, when)
+        return (when, None) if i is None else (float(self.series.t[i]), float(self.series.v[i]))
 
     # -- controls ----------------------------------------------------------
     def set_span(self, seconds):

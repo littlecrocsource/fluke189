@@ -309,13 +309,13 @@ def test_levels_follow_converted(page):
     page.draw(time.time())
     assert page.converting and c.value("Y1") == 12.5
     box = page.level_boxes["Y1"]
-    assert float(box.text()) == 1250 and page.level_names["Y1"].text() == "Y1, mA"
+    assert float(box.text()) == 1250 and page.panel.names["Y1"].text() == "Y1, mA"
     type_in(page, "Y1", "1260")
     assert c.value("Y1") == pytest.approx(12.6)
     page.as_measured.setChecked(True)
     box.clearFocus()
     page.draw(time.time())
-    assert page.level_names["Y1"].text() == "Y1, volts"
+    assert page.panel.names["Y1"].text() == "Y1, volts"
     page.converted.setChecked(False)
 
 

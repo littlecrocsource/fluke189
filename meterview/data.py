@@ -11,6 +11,9 @@ import numpy as np
 from .meters.base import PREFIX
 
 
+CHUNK = 50_000            # readings worked on at a time
+
+
 def number_text(value: float, decimals: int) -> str:
     """A number as the display shows it: a real minus sign, and never a minus on zero."""
     text = f"{value:.{decimals}f}"
@@ -52,6 +55,12 @@ class Series:
         self._t[self.n], self._v[self.n], self._b[self.n] = t, v, gap
         self.n += 1
 
+    def frozen(self) -> Series:
+        """These readings, as they are now, for another thread. Nothing is copied: old readings never change."""
+        made = Series.__new__(Series)
+        made.n, made._t, made._v, made._b, made.gaps = self.n, self._t, self._v, self._b, list(self.gaps)
+        return made
+
     def nearest(self, when: float) -> int | None:
         if not self.n:
             return None
@@ -73,16 +82,15 @@ class Series:
         reach = window + width                             # so the edges see whole windows too
         a = max(0, int(np.searchsorted(self.t, start - reach)) - 1)
         b = min(self.n, int(np.searchsorted(self.t, end + reach, side="right")) + 1)
-        t, v, brk = self.t[a:b], self.v[a:b], self.after_gap[a:b]
-        if not len(t):
+        if a >= b:
             return (np.empty(0),) * 4
-        column = np.floor(t / width).astype(np.int64)      # fixed to the clock: no shimmer
-        first = np.flatnonzero(np.r_[True, np.diff(column) > 0])
-        good = ~np.isnan(v)
-        count = np.add.reduceat(good.astype(float), first)
-        total = np.add.reduceat(np.where(good, v, 0.0), first)
-        lo, hi = np.fmin.reduceat(v, first), np.fmax.reduceat(v, first)
-        x = np.add.reduceat(t, first) / np.diff(np.r_[first, len(t)])
+        # a part at a time: days of readings do not fit in the processor's fast memory
+        parts = [self._columns(slice(i, min(i + CHUNK, b)), width) for i in range(a, b, CHUNK)]
+        column, brk, readings, when, count, total, lo, hi = (np.concatenate(q) for q in zip(*parts))
+        first = np.flatnonzero(np.r_[True, np.diff(column) > 0])             # a column can lie across two parts
+        readings, when, count, total = (np.add.reduceat(q, first) for q in (readings, when, count, total))
+        lo, hi = np.fmin.reduceat(lo, first), np.fmax.reduceat(hi, first)
+        x = when / readings
         split = np.flatnonzero(brk[first])
         split = split[split > 0]
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -94,6 +102,16 @@ class Series:
         j = int(np.searchsorted(x, end, side="right")) + 1
         split = split[(split > i) & (split < j)] - i
         return tuple(np.insert(q[i:j], split, np.nan) for q in (x, lo, avg, hi))
+
+    def _columns(self, part: slice, width: float):
+        """For each plot column of these readings: number, after a gap or not, and sums and extremes."""
+        t, v = self.t[part], self.v[part]
+        column = np.floor(t / width).astype(np.int64)      # fixed to the clock: no shimmer
+        first = np.flatnonzero(np.r_[True, np.diff(column) > 0])
+        good = ~np.isnan(v)
+        return (column[first], self.after_gap[part][first], np.diff(np.r_[first, len(t)]), np.add.reduceat(t, first),
+                np.add.reduceat(good.astype(float), first), np.add.reduceat(np.where(good, v, 0.0), first),
+                np.fmin.reduceat(v, first), np.fmax.reduceat(v, first))
 
     @staticmethod
     def _widen(x, lo, hi, total, count, split, half):

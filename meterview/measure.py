@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .data import Series
+from .data import CHUNK, Series
 
 JOIN = 1.0                # flagged stretches closer than this many seconds are one
 REARM = 0.2               # a crossing counts after going back this part of the peak to peak
@@ -66,13 +66,15 @@ def lasting(t: np.ndarray, after_gap: np.ndarray) -> np.ndarray:
     step = np.where(after_gap[1:], np.nan, step)
     after, before = np.r_[step, np.nan], np.r_[np.nan, step]
     usual = np.fmax(before, np.r_[after[1:], np.nan])      # two sides, as "Read every" may have changed
-    known = step[~np.isnan(step)]
-    usual = np.where(np.isnan(usual), np.median(known) if len(known) else 0.0, usual)
+    alone = np.isnan(usual)
+    if alone.any():                              # between two gaps
+        known = step[~np.isnan(step)]
+        usual[alone] = np.median(known) if len(known) else 0.0
     late = np.isnan(after) | ((after > 2 * usual) & (usual > 0))
     return np.where(late, usual, after)
 
 
-def _range(series: Series, start: float, end: float) -> tuple[int, int]:
+def readings_between(series: Series, start: float, end: float) -> tuple[int, int]:
     """The readings from start to end, both included."""
     t = series.t
     return int(np.searchsorted(t, start)), int(np.searchsorted(t, end, side="right"))
@@ -102,38 +104,52 @@ def frequency(seconds: float) -> float:
     return 1 / abs(seconds) if seconds else math.nan
 
 
+def _chunks(a: int, b: int):
+    return [(i, min(i + CHUNK, b)) for i in range(a, b, CHUNK)]
+
+
 def summary(series: Series, start: float, end: float) -> Summary:
-    a, b = _range(series, start, end)
-    t, v, after_gap = series.t[a:b], series.v[a:b], series.after_gap[a:b]
-    good = v[~np.isnan(v)]
-    if not len(good):
-        return Summary(0, len(v), math.nan, math.nan, math.nan, NO_REPEAT, math.nan)
-    low, high = float(good.min()), float(good.max())
-    average = min(max(float(good.mean()), low), high)      # rounding can leave a flat signal's average outside it
-    return Summary(len(good), len(v) - len(good), high, average, low, *_repeat(t, v, after_gap, low, high))
+    a, b = readings_between(series, start, end)
+    count, total, low, high = 0, 0.0, math.inf, -math.inf
+    for i, j in _chunks(a, b):
+        good = series.v[i:j]
+        good = good[~np.isnan(good)]
+        if len(good):
+            count, total = count + len(good), total + float(good.sum())
+            low, high = min(low, float(good.min())), max(high, float(good.max()))
+    if not count:
+        return Summary(0, b - a, math.nan, math.nan, math.nan, NO_REPEAT, math.nan)
+    average = min(max(total / count, low), high)           # rounding can leave a flat signal's average outside it
+    return Summary(count, b - a - count, high, average, low, *_repeat(series, a, b, low, high))
 
 
-def _repeat(t, v, after_gap, low, high) -> tuple[str, float]:
+def _repeat(series, a, b, low, high) -> tuple[str, float]:
     """The median time between rising crossings of the middle, if they come regularly.
 
     What happened in a gap or an overload is not known, so no repeat is measured across one.
     """
-    middle = (low + high) / 2
+    middle, below = (low + high) / 2, (low + high) / 2 - REARM * (high - low)
     if not low < middle < high:
         return NO_REPEAT, math.nan
-    state = np.zeros(len(v), dtype=np.int8)
-    with np.errstate(invalid="ignore"):
-        state[v >= middle] = 1
-        state[v <= middle - REARM * (high - low)] = -1
-    part = np.cumsum(after_gap | np.isnan(v))              # a new number after every gap and overload
-    told = np.flatnonzero(state)
-    rise = (state[told[1:]] == 1) & (state[told[:-1]] == -1) & (part[told[1:]] == part[told[:-1]])
-    at = told[1:][rise]
+    turns, breaks = [], 0                                  # where the signal went over the middle, or well under it
+    for i, j in _chunks(a, b):
+        v = series.v[i:j]
+        part = breaks + np.cumsum(series.after_gap[i:j] | np.isnan(v))       # a new number after every gap and overload
+        breaks = int(part[-1])
+        with np.errstate(invalid="ignore"):
+            state = (v >= middle).astype(np.int8) - (v <= below)
+        told = np.flatnonzero(state)
+        s, p = state[told], part[told]
+        new = np.r_[True, (s[1:] != s[:-1]) | (p[1:] != p[:-1])][:len(told)]
+        turns.append((told[new] + i, s[new], p[new]))
+    told, state, part = (np.concatenate(q) for q in zip(*turns))
+    rise = (state[1:] == 1) & (state[:-1] == -1) & (part[1:] == part[:-1])
+    at, part = told[1:][rise], part[1:][rise]
     if len(at) < 3:
         return NO_REPEAT, math.nan
-    before = at - 1
-    when = t[before] + (t[at] - t[before]) * (middle - v[before]) / (v[at] - v[before])
-    whole = part[at[1:]] == part[at[:-1]]
+    t0, t1, v0, v1 = series.t[at - 1], series.t[at], series.v[at - 1], series.v[at]
+    when = t0 + (t1 - t0) * (middle - v0) / (v1 - v0)
+    whole = part[1:] == part[:-1]
     times, readings = np.diff(when)[whole], np.diff(at)[whole]
     if len(times) < 2:
         return NO_REPEAT, math.nan
@@ -148,34 +164,41 @@ def _repeat(t, v, after_gap, low, high) -> tuple[str, float]:
 
 def flags(series: Series, start: float, end: float, rule: str, y1: float, y2: float = math.nan) -> Flags:
     """The stretches from start to end that match a rule. Y1 and Y2 may be either way round."""
-    a, b = _range(series, start, end)
-    t, v, after_gap = series.t[a:b], series.v[a:b], series.after_gap[a:b]
-    lasts = _lasting(series, a, b)
     low, high = {ABOVE: (-math.inf, y1), BELOW: (y1, math.inf)}.get(rule, (min(y1, y2), max(y1, y2)))
     # a reading equal to a level is not over it, even if converting units left them a hair apart
     hair = 1e-9 * max((abs(y) for y in (low, high) if math.isfinite(y)), default=0)
-    with np.errstate(invalid="ignore"):
-        if rule == BETWEEN:
-            sides = [(0, (v >= low - hair) & (v <= high + hair))]
-        else:
-            sides = [(1, v > high + hair), (-1, v < low - hair)]
-    part = np.cumsum(after_gap)
-    found = [_stretches(t, v, lasts, part, np.flatnonzero(match), side) for side, match in sides]
-    whole = [np.concatenate(q) for q in zip(*found)]
+    sides = (0,) if rule == BETWEEN else (1, -1)
+    found = {side: [] for side in sides}
+    breaks, flagged, measured, overloads = 0, 0.0, 0.0, 0
+    for i, j in _chunks(*readings_between(series, start, end)):
+        t, v, lasts = series.t[i:j], series.v[i:j], _lasting(series, i, j)
+        part = breaks + np.cumsum(series.after_gap[i:j])
+        breaks = int(part[-1])
+        overload = np.isnan(v)
+        overloads += int(np.count_nonzero(overload))
+        measured += float(lasts[~overload].sum())
+        for side in sides:
+            with np.errstate(invalid="ignore"):
+                match = {0: lambda: (v >= low - hair) & (v <= high + hair),
+                         1: lambda: v > high + hair, -1: lambda: v < low - hair}[side]()
+            at = np.flatnonzero(match)
+            if len(at):
+                flagged += float(lasts[at].sum())
+                found[side].append(_join(t[at], t[at] + lasts[at], v[at], v[at], at + i, at + i, part[at]))
+    rows = [(*_join(*map(np.concatenate, zip(*parts)))[:4], side) for side, parts in found.items() if parts]
+    if not rows:
+        return Flags(*(np.empty(0),) * 4, np.empty(0, dtype=int), 0.0, measured, overloads)
+    whole = [np.concatenate(q) for q in zip(*((*row[:4], np.full(len(row[0]), row[4])) for row in rows))]
     order = np.argsort(whole[0], kind="stable")
-    overload = np.isnan(v)
-    return Flags(*(q[order] for q in whole), time=float(sum(lasts[match].sum() for _, match in sides)),
-                 measured=float(lasts[~overload].sum()), overloads=int(np.count_nonzero(overload)))
+    return Flags(*(q[order] for q in whole), flagged, measured, overloads)
 
 
-def _stretches(t, v, lasts, part, at, side):
-    """Start, end, lowest, highest and side of each stretch of the readings `at`."""
-    if not len(at):
-        return (np.empty(0),) * 4 + (np.empty(0, dtype=int),)
-    before, after = at[:-1], at[1:]
-    apart = t[after] - (t[before] + lasts[before])
-    split = (part[after] != part[before]) | ((after - before > 1) & (apart >= JOIN))
-    first = np.r_[0, np.flatnonzero(split) + 1]
-    last = at[np.r_[first[1:], len(at)] - 1]
-    return (t[at[first]], t[last] + lasts[last], np.minimum.reduceat(v[at], first),
-            np.maximum.reduceat(v[at], first), np.full(len(first), side))
+def _join(start, end, low, high, first, last, part):
+    """Pieces of one side, in order, made into whole stretches. Each has its first and last reading's number.
+
+    Pieces are one if their readings follow each other or they are close, but never across a gap.
+    """
+    split = (part[1:] != part[:-1]) | ((first[1:] - last[:-1] > 1) & (start[1:] - end[:-1] >= JOIN))
+    a = np.r_[0, np.flatnonzero(split) + 1]
+    z = np.r_[a[1:], len(start)] - 1
+    return (start[a], end[z], np.minimum.reduceat(low, a), np.maximum.reduceat(high, a), first[a], last[z], part[a])
