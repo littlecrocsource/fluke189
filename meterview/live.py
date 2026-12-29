@@ -12,9 +12,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QCom
                                QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 from PySide6.QtGui import QColor
 
-from . import theme
+from . import cursors, theme
 from .data import Conversion, Recorder, Series, Stats, number_text
+from .cursors import Cursors
 from .link import Link
+from .measure import reading_at
 from .meters.base import PREFIX, Reading
 from .plot import TrendPlot
 
@@ -22,6 +24,8 @@ SPANS = [("1 min", 60), ("10 min", 600), ("1 hour", 3600), ("8 hours", 28800), (
 SHAPES = [("Band", "Band"), ("Lines", "Lines")]       # lowest, average and highest, drawn two ways
 RATES = [("0.25 s", 0.25), ("1 s", 1), ("10 s", 10), ("1 min", 60)]
 STOPS = [("Never", None), ("1 hour", 3600), ("8 hours", 28800), ("24 hours", 86400)]
+WORDS = {"V": "volts", "A": "amps", "Ω": "ohms", "Hz": "hertz"}
+TYPING = 600              # milliseconds without a key before a typed level is used
 BAND_PARTS = 60           # the band's lowest and highest cover this fraction of the time shown
 
 
@@ -84,6 +88,24 @@ class Toolbar(QWidget):
             self.updateGeometry()
 
 
+class CursorButton(QPushButton):
+    """Turns one cursor on or off. While it is on, the arrow keys move it from here too."""
+
+    def __init__(self, name: str, lines: Cursors):
+        super().__init__(name, checkable=True)
+        self.name, self.lines = name, lines
+        self.setProperty("role", "time" if name[0] == "X" else "level")
+        self.setAccessibleName(f"{name} {'time' if name[0] == 'X' else 'level'} cursor")
+        self.clicked.connect(lambda on: lines.turn(name, on))
+
+    def keyPressEvent(self, event):
+        if cursors.way(event) and self.isChecked():
+            self.lines.select(self.name)
+            self.lines.nudge(cursors.way(event))
+        else:
+            super().keyPressEvent(event)
+
+
 class LivePage(QWidget):
     recorded = Signal(object)     # the path of a recording that just ended
 
@@ -100,6 +122,7 @@ class LivePage(QWidget):
         self.record_until = None
         self.conversion = Conversion()
         self.span, self.follow, self.paused = 600, True, False
+        self.drawn = 0.0                         # the moment the plot was last drawn for
         self.unit = None
         self.overloading = False
         self.gap_event = None
@@ -122,28 +145,33 @@ class LivePage(QWidget):
         main.setSpacing(12)
         main.addWidget(self._toolbar())
         self.plot = TrendPlot()
+        self.cursors = Cursors(self.plot, self.snap)
+        main.addWidget(self._cursor_row())
         self.plot.setMinimumHeight(240)
         self.plot.setAccessibleName("Trend of the readings over time")
         self.plot.moved.connect(self.on_moved)
         self.plot.view.fit.connect(self.fit)
-        self.plot.cursor_moved.connect(self.show_cursor_values)
         main.addWidget(self.plot, 1)
         under = QHBoxLayout()
-        self.cursor_text = label(name="cursors")
         self.hint = label("Scroll to zoom, drag to move, double-click to follow again", "small")
-        self.cursor_text.setMinimumWidth(1)
         self.hint.setMinimumWidth(1)
-        under.addWidget(self.cursor_text)
         under.addStretch()
         under.addWidget(self.hint)
         main.addLayout(under)
+        main.addWidget(self._measurements())
         main.addLayout(self._tables())
         row.addLayout(main, 1)
+        self.cursors.changed.connect(self.on_cursors)
+        self.show_cursors()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        for text, needs in ((self.hint, 1400), (self.rate_hint, 1250)):
+        for text, needs in ((self.rate_hint, 1250), (self.cursor_hint, 1300)):
             text.setVisible(self.width() >= needs)
+        self.show_hint()
+
+    def show_hint(self):
+        self.hint.setVisible(self.width() >= 1400 and not self.cursors.shown)
 
     def _combo(self, options, picked, action, name):
         box = QComboBox()
@@ -260,6 +288,52 @@ class LivePage(QWidget):
         self.toolbar.row.addLayout(tools)
         return self.toolbar
 
+    def _cursor_row(self):
+        self.cursor_row = Toolbar()
+        self.cursor_buttons, self.level_boxes = {}, {}
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        for title, role, names in (("Time", "time", ("X1", "X2")), ("Level", "level", ("Y1", "Y2"))):
+            row.addWidget(label(title, role))
+            row.addSpacing(6)
+            for name in names:
+                self.cursor_buttons[name] = CursorButton(name, self.cursors)
+                row.addWidget(self.cursor_buttons[name])
+            row.addSpacing(18)
+        row.addStretch()
+        more = QHBoxLayout()
+        more.addWidget(QPushButton("Clear", clicked=self.clear_cursors))
+        more.addStretch()
+        self.cursor_hint = label("", "small")
+        self.cursor_hint.setMinimumWidth(1)
+        more.addWidget(self.cursor_hint)
+        self.cursor_row.row.addLayout(row)
+        self.cursor_row.row.addLayout(more, 1)
+        return self.cursor_row
+
+    def _measurements(self):
+        self.measurements = QWidget()
+        cols = QHBoxLayout(self.measurements)
+        cols.setContentsMargins(0, 0, 0, 0)
+        cols.addStretch(2)
+        grid = QGridLayout()
+        grid.setVerticalSpacing(6)
+        grid.addWidget(label("Level, Y1 and Y2", "level"), 0, 0, 1, 2)
+        self.level_names = {}
+        for i, name in enumerate(("Y1", "Y2"), 1):
+            box = self.level_boxes[name] = QLineEdit(placeholderText="Off", alignment=Qt.AlignRight)
+            box.setProperty("role", "level")
+            box.setFixedWidth(120)
+            box.setAccessibleName(f"{name} level")
+            wait = QTimer(box, singleShot=True, interval=TYPING, timeout=lambda n=name: self.type_level(n))
+            box.textEdited.connect(lambda _, w=wait: w.start())
+            box.editingFinished.connect(lambda n=name, w=wait: (w.stop(), self.type_level(n)))
+            self.level_names[name] = label(name, "soft")
+            grid.addWidget(self.level_names[name], i, 0)
+            grid.addWidget(box, i, 1, Qt.AlignRight)
+        cols.addLayout(grid, 1)
+        return self.measurements
+
     def _tables(self):
         col = QVBoxLayout()
         col.setSpacing(4)
@@ -303,11 +377,16 @@ class LivePage(QWidget):
         """A value as text, and its unit, the way the display should show it."""
         if math.isnan(value):
             return "OL", self.unit_name()
-        last = self.last or Reading(0, "")
         if self.converting:
-            digits = last.decimals - math.floor(math.log10(self.conversion.factor) + 1e-9)
-            return number_text(self.conversion(value), max(0, min(7, digits))), self.conversion.unit
-        return number_text(value / PREFIX[last.prefix], last.decimals), self.unit_name()
+            return number_text(self.conversion(value), self.digits()), self.conversion.unit
+        return number_text(value / PREFIX[self.last.prefix if self.last else ""], self.digits()), self.unit_name()
+
+    def digits(self) -> int:
+        """Digits after the point, as the display has them now."""
+        decimals = (self.last or Reading(0, "")).decimals
+        if self.converting:
+            return max(0, min(7, decimals - math.floor(math.log10(self.conversion.factor) + 1e-9)))
+        return decimals
 
     def unit_name(self) -> str:
         if self.converting:
@@ -350,6 +429,7 @@ class LivePage(QWidget):
                 self.series.clear()
                 self.stats.reset()
                 self.plot.clear_marks()
+                self.cursors.forget_levels()
                 gap = False
             self.unit = got.unit
         self.last, self.last_time = got, t
@@ -443,7 +523,9 @@ class LivePage(QWidget):
         self.note_button.setEnabled(self.last is not None)
 
     def draw(self, now):
+        self.drawn = now
         first = self.series.t[0]
+        self.cursors.recorded = (first, self.series.t[-1])
         end = now if self.link.running else self.series.t[-1]
         if self.follow:
             if self.span is None:
@@ -456,12 +538,14 @@ class LivePage(QWidget):
         width = max(100, int(self.plot.view.width()))
         thin = self.series.thin(start, end, width // 2, (end - start) / BAND_PARTS)
         self.plot.set_unit(self.unit_name(), self.plot_scale())
-        self.plot.draw(thin, start, end, self.axis.currentData() == "locked")
+        # while a level is dragged the axis holds still, or it would run away from the mouse
+        still = self.axis.currentData() == "locked" or self.cursors.dragging in ("Y1", "Y2")
+        self.plot.draw(thin, start, end, still, self.cursors.levels)
         gaps = [(a, b, "No reading, " + span_text(b - a)) for a, b in self.series.gaps[-200:]]
         if self.gap_event:
             gaps.append((self.last_time, now, f"No reading, {span_text(now - self.last_time)} so far"))
         self.plot.draw_gaps(gaps, start, end)
-        self.show_cursor_values()
+        self.show_levels()
 
     def fill_table(self):
         if self.event_tab.isChecked():
@@ -485,20 +569,107 @@ class LivePage(QWidget):
                 item.setText(value)
                 item.setForeground(QColor(color if c == 1 else theme.TEXT))
 
-    def show_cursor_values(self):
-        if not self.cursor_button.isChecked():
-            self.cursor_text.setText("")
+    # -- cursors -----------------------------------------------------------
+    def snap(self, name: str, value: float, past: float | None) -> float:
+        """The nearest place a cursor may rest: on a reading, or on a level the display can show.
+
+        With `past`, the place has to be beyond it, so an arrow key always moves something.
+        """
+        up = past is not None and value > past
+        if name[0] == "X":
+            i = reading_at(self.series, value)
+            if i is None:                        # in a gap or outside the recording: exactly there
+                return value
+            if past is not None and (self.series.t[i] <= past if up else self.series.t[i] >= past):
+                i = min(max(i + (1 if up else -1), 0), self.series.n - 1)
+            return float(self.series.t[i])
+        step = self.plot_scale() * 10 ** -self.digits()
+        count = round(value / step)
+        if past is not None:
+            before = round(past / step)
+            count = max(count, before + 1) if up else min(count, before - 1)
+        if self.plot.log:
+            count = max(count, 1)                # a log axis has no zero
+        return float(f"{count * step:.12g}")
+
+    def set_cursors(self, on):
+        self.cursors.show(on)
+
+    def clear_cursors(self):
+        for box in self.level_boxes.values():    # also what was typed and marked wrong
+            self.mark(box, False)
+        self.cursors.clear()
+        self.show_levels()
+
+    def on_cursors(self):
+        self.show_cursors()
+        if self.paused and self.series.n and not self.cursors.dragging:      # nothing else would fit the axis
+            self.draw(self.drawn)
+
+    def show_cursors(self):
+        """The row and the boxes, as the cursors are now."""
+        lines = self.cursors
+        self.cursor_row.setVisible(lines.shown)
+        self.measurements.setVisible(lines.shown)
+        self.show_hint()
+        for name, button in self.cursor_buttons.items():
+            button.setChecked(lines.on[name])
+        self.cursor_hint.setText(f"Drag a line, or click the plot to move {lines.selected}" if lines.selected
+                                 else "Turn on a cursor to measure")
+        self.plot.view.setCursor(Qt.CrossCursor if lines.shown and lines.selected else Qt.ArrowCursor)
+        self.show_levels(moved=True)
+
+    def level_text(self, value: float) -> str:
+        """A level as the display would show it, with up to 2 more digits if it was typed with more."""
+        exact = value / self.plot_scale()
+        digits = next((d for d in range(self.digits(), self.digits() + 2)
+                       if abs(round(exact, d) - exact) <= 1e-9 * abs(exact)), self.digits() + 2)
+        return number_text(exact, digits)
+
+    def show_levels(self, moved=False):
+        """Keep the boxes up to date, but never write over what is being typed or is marked wrong."""
+        for button in self.cursor_buttons.values():
+            button.setEnabled(self.series.n > 0)
+        unit = self.unit_name().split(" ")[0]
+        for name, box in self.level_boxes.items():
+            self.level_names[name].setText(f"{name}, {WORDS.get(unit, unit)}" if unit else name)
+            box.setEnabled(self.series.n > 0)
+            value = self.cursors.value(name)
+            text = "" if value is None else self.level_text(value)
+            if moved and value != box.property("level") or not (box.hasFocus() or box.property("bad")):
+                box.setProperty("level", value)
+                self.mark(box, False)
+                if box.text() != text:
+                    box.setText(text)
+
+    @staticmethod
+    def mark(box, bad: bool):
+        if bool(box.property("bad")) != bad:
+            box.setProperty("bad", bad)
+            restyle(box)
+
+    def type_level(self, name: str):
+        """Use what was typed. An empty box turns its cursor off; anything but a number is marked."""
+        if not self.cursors.shown:               # a box also loses the keyboard when it is hidden
             return
-        spots = [self.series.nearest(line.value()) for line in self.plot.cursors]
-        if None in spots:
+        box = self.level_boxes[name]
+        text, value = box.text().strip().replace(",", ".").replace("−", "-"), self.cursors.value(name)
+        if text == ("" if value is None else self.level_text(value).replace("−", "-")):
+            self.mark(box, False)                # as it was
             return
-        a, b = (float(self.series.v[i]) for i in spots)
-        apart = abs(self.series.t[spots[1]] - self.series.t[spots[0]])
-        parts = [f"A {self.text(a)}", f"B {self.text(b)}"]
-        if not math.isnan(a - b):
-            parts.append(f"Difference {self.text(b - a)}")
-        parts.append(f"Time between {span_text(apart)}")
-        self.cursor_text.setText("    ".join(parts))
+        try:
+            typed = float(text) if text else None
+        except ValueError:
+            typed = math.nan
+        good = typed is None or abs(typed) < 1e9
+        self.mark(box, not good)
+        if good:
+            level = None if typed is None else typed * self.plot_scale()
+            box.setProperty("level", level)      # so the text stays as it is being typed
+            if typed is None:
+                self.cursors.turn(name, False)
+            else:
+                self.cursors.put(name, level)
 
     # -- controls ----------------------------------------------------------
     def set_span(self, seconds):
@@ -524,10 +695,6 @@ class LivePage(QWidget):
         self.plot.set_log(mode == "log")
         if self.series.n:
             self.draw(time.time())
-
-    def set_cursors(self, on):
-        self.plot.show_cursors(on)
-        self.show_cursor_values()
 
     def set_pause(self, on):
         self.paused = on

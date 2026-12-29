@@ -5,6 +5,7 @@ BG, PANEL, FIELD, PLOT = "#14171b", "#2c323a", "#1d2127", "#1a1e23"
 LINE, EDGE, GRID = "#2c323a", "#46505b", "#2f363f"
 TEXT, SOFT, WHITE = "#e8ecf0", "#a9b4bf", "#ffffff"
 AMBER, RED, HOT, BLUE, LOW, CURSOR, DOT = "#ffc53d", "#ff9d85", "#ff7a59", "#4aa8ff", "#7cc7ff", "#a5d9ff", "#6cc4ff"
+LEVEL = "#d0b8ff"         # the Y cursors; CURSOR is the X cursors
 HEAT = [(0.0, "#2f7fd6"), (0.3, "#4fb8d8"), (0.62, "#ffc53d"), (0.9, "#ff5a3c")]
 RUNS = ["#e8ecf0", "#4aa8ff", "#ffc53d", "#ff8a6b", "#7fe0a0", "#b9a3ff", "#f490c9", "#5fd0c5"]     # Compare
 CHECK = (Path(__file__).parent / "check.svg").as_posix()
@@ -29,7 +30,8 @@ QLabel#now[lost="true"] {{ color: #7d8894; }}
 QLabel#unit {{ font-family: {MONO}; font-size: 20px; }}
 QLabel#max {{ font-family: {MONO}; color: {RED}; }}
 QLabel#min {{ font-family: {MONO}; color: {LOW}; }}
-QLabel#cursors {{ font-family: {MONO}; color: {CURSOR}; }}
+QLabel[role="time"] {{ color: {CURSOR}; font-weight: 600; }}
+QLabel[role="level"] {{ color: {LEVEL}; font-weight: 600; }}
 QLabel#lost {{ background: {HOT}; color: {BG}; font-weight: 600; border-radius: 6px; padding: 9px 14px; }}
 QPushButton, QComboBox, QLineEdit {{ min-height: 40px; border: 1px solid {EDGE}; border-radius: 6px; background: transparent; padding: 0 12px; }}
 QComboBox, QLineEdit {{ background: {FIELD}; }}
@@ -38,6 +40,10 @@ QLineEdit[bad="true"] {{ border-color: {HOT}; }}
 QPushButton:hover, QComboBox:hover {{ border-color: {SOFT}; }}
 QPushButton:focus, QComboBox:focus, QLineEdit:focus {{ border: 2px solid {CURSOR}; }}
 QPushButton:checked {{ background: {PANEL}; border-color: {WHITE}; }}
+QPushButton[role="time"], QPushButton[role="level"] {{ font-family: {MONO}; font-weight: 600; padding: 0; min-width: 46px; }}
+QPushButton[role="time"]:checked {{ color: {CURSOR}; border-color: {CURSOR}; }}
+QPushButton[role="level"]:checked {{ color: {LEVEL}; border-color: {LEVEL}; }}
+QLineEdit[role="level"] {{ min-height: 34px; }}
 QPushButton:disabled, QComboBox:disabled, QLineEdit:disabled {{ color: #6b7682; border-color: {LINE}; }}
 QComboBox#measuring:disabled {{ color: {TEXT}; }}
 QPushButton#go {{ min-height: 46px; border: 0; background: {AMBER}; color: {BG}; font-weight: 600; }}

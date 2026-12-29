@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pyqtgraph as pg
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QLinearGradient, QPainterPath, QPen, QPolygonF
 
 from . import theme
@@ -110,11 +110,14 @@ class TrendView(pg.ViewBox):
 
     fit = Signal()
     clicked = Signal(float)       # a single click, at this time
+    pressed = Signal(object)      # the same click, as a point on both axes
 
     def mouseClickEvent(self, event):
         if event.button() == Qt.LeftButton and not event.double():
             event.accept()
-            self.clicked.emit(self.mapSceneToView(event.scenePos()).x())
+            spot = self.mapSceneToView(event.scenePos())
+            self.clicked.emit(spot.x())
+            self.pressed.emit(spot)
         else:
             super().mouseClickEvent(event)
 
@@ -125,7 +128,7 @@ class TrendView(pg.ViewBox):
 
 class TrendPlot(pg.PlotWidget):
     moved = Signal()              # the person zoomed or dragged
-    cursor_moved = Signal()
+    keyed = Signal(object)        # a key was pressed; whoever uses it accepts the event
     pointed = Signal(float)       # the mouse is over the plot, at this time
 
     def __init__(self):
@@ -152,18 +155,15 @@ class TrendPlot(pg.PlotWidget):
         self.unit.setParentItem(self.getPlotItem())
         self.unit.setPos(76, 2)
         self.gaps, self.gap_labels, self.notes = [], [], []
+        self.label_row, self.taken = 0.0, []     # where gap labels stand, and what else is up there
         self.pointer = None                      # where the mouse is, in scene pixels
         self.scene().sigMouseMoved.connect(self._point)
-        self.cursors = []
-        for name in "AB":
-            line = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen(theme.CURSOR, width=1.5, style=Qt.DashLine),
-                                   hoverPen=pg.mkPen(theme.WHITE, width=2),
-                                   label=name, labelOpts={"position": 0.96, "color": theme.CURSOR, "movable": False})
-            line.setZValue(20)
-            line.hide()
-            line.sigPositionChanged.connect(lambda *_: self.cursor_moved.emit())
-            self.addItem(line)
-            self.cursors.append(line)
+
+    def keyPressEvent(self, event):
+        event.ignore()
+        self.keyed.emit(event)
+        if not event.isAccepted():
+            super().keyPressEvent(event)
 
     # -- drawing ---------------------------------------------------------
     def set_log(self, on: bool):
@@ -176,12 +176,13 @@ class TrendPlot(pg.PlotWidget):
         with np.errstate(invalid="ignore", divide="ignore"):
             return np.where(q > 0, np.log10(np.where(q > 0, q, 1)), np.nan)
 
-    def draw(self, thinned, start, end, lock_values: bool):
+    def draw(self, thinned, start, end, lock_values: bool, levels=()):
+        """Levels are values that have to stay in view too, such as the Y cursors."""
         x, low, avg, high = thinned
         low, avg, high = (self._fit_scale(q) for q in (low, avg, high))
         self.view.setXRange(start, end, padding=0)
         if not lock_values:
-            seen = np.concatenate([low, high])
+            seen = np.concatenate([low, high, self._fit_scale(np.asarray(levels, dtype=float))])
             seen = seen[np.isfinite(seen)]
             if len(seen):
                 bottom, top = float(seen.min()), float(seen.max())
@@ -228,7 +229,9 @@ class TrendPlot(pg.PlotWidget):
         placed = []                              # [first pixel, last pixel, texts, label's left, width]
         for i, (a, b, text) in enumerate(wide):
             if i == len(self.gap_labels):
-                label = pg.TextItem(color=theme.RED, anchor=(0, 1))
+                dim = QColor(theme.PLOT)
+                dim.setAlpha(150)                # readable over a line, and a spike behind it still shows
+                label = pg.TextItem(color=theme.RED, anchor=(0, 1), fill=dim)
                 label.setParentItem(item)
                 self.gap_labels.append(label)
             new = [corner.x() + (a - left) * pixels, corner.x() + (b - left) * pixels, [text]]
@@ -247,6 +250,18 @@ class TrendPlot(pg.PlotWidget):
             label.setVisible(fits)
             if fits:
                 label.setPos(placed[i][3], corner.y() + 2)
+        self.label_row = corner.y() + 2
+        self.clear_labels(self.taken)
+
+    def clear_labels(self, taken):
+        """Gap labels that something else would cover, such as a cursor's name, move just inside the plot."""
+        self.taken = taken
+        for label in self.gap_labels:
+            if label.isVisible():
+                height = label.boundingRect().height()
+                box = QRectF(label.pos().x(), self.label_row - height, label.boundingRect().width(), height)
+                covered = any(box.intersects(other) for other in taken)
+                label.setPos(label.pos().x(), self.label_row + (height if covered else 0))
 
     def add_note(self, when: float, text: str):
         """Mark a moment with a thin line; its text shows only under the mouse."""
@@ -269,14 +284,17 @@ class TrendPlot(pg.PlotWidget):
         super().leaveEvent(event)
         self._point(None)
 
+    def note_near(self, when: float):
+        """The note nearest to a time, if it is within reach of the mouse."""
+        near = min(self.notes, key=lambda line: abs(line.value() - when), default=None)
+        if near is not None and abs(near.value() - when) <= NOTE_REACH * self.view.viewPixelSize()[0]:
+            return near
+
     def _show_note(self):
         """Show the text of the note nearest the mouse, if one is within reach."""
         near = None
-        if self.notes and self.pointer is not None and self.view.sceneBoundingRect().contains(self.pointer):
-            when, pixel = self.view.mapSceneToView(self.pointer).x(), self.view.viewPixelSize()[0]
-            near = min(self.notes, key=lambda line: abs(line.value() - when))
-            if abs(near.value() - when) > NOTE_REACH * pixel:
-                near = None
+        if self.pointer is not None and self.view.sceneBoundingRect().contains(self.pointer):
+            near = self.note_near(self.view.mapSceneToView(self.pointer).x())
         for line in self.notes:
             if line.label.isVisible() != (line is near):
                 line.label.setVisible(line is near)
@@ -298,10 +316,3 @@ class TrendPlot(pg.PlotWidget):
             self.values.unit_scale = scale
             self.values.picture = None
             self.values.update()
-
-    def show_cursors(self, on: bool):
-        (start, end), _ = self.view.viewRange()
-        for line, part in zip(self.cursors, (1 / 3, 2 / 3)):
-            if on and not start <= line.value() <= end:
-                line.setValue(start + (end - start) * part)
-            line.setVisible(on)

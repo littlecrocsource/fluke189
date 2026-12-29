@@ -192,11 +192,13 @@ def test_whole_window(app, tmp_path):
         live.axis.setCurrentIndex(i)
     live.axis.setCurrentIndex(0)
     live.cursor_button.setChecked(True)
+    for button in live.cursor_buttons.values():
+        button.click()
     for span in (60, 3600, None, 600):
         live.set_span(span)
     live.reading_tab.setChecked(True)
     run(app, 0.4)
-    assert "Difference" in live.cursor_text.text()
+    assert all(live.cursors.value(name) is not None for name in ("X1", "X2", "Y1", "Y2"))
 
     path = live.recorder.path
     live.toggle_recording()
