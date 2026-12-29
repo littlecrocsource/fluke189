@@ -8,7 +8,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPointF  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
 from fake189 import Fake189  # noqa: E402
 from meterview.app import Window  # noqa: E402
@@ -182,6 +182,21 @@ def test_zooming_inside_one_record_still_shows_it(window, tmp_path):
     page.open(copy(tmp_path, "log-ohms-2-records.bin"))
     page.draw(10, 12)
     assert page.plot.band.path.boundingRect().width() == pytest.approx(33.4)
+
+
+def test_band_and_lines(window, tmp_path):
+    page = window.saved
+    band, lines = (next(b for b in page.findChildren(QPushButton) if b.text() == name) for name in ("Band", "Lines"))
+    lines.click()                                        # before any file is open
+    page.open(copy(tmp_path, "log-mv-20-records.bin"))
+    plot = page.plot
+    assert lines.isChecked() and not plot.band.isVisible() and plot.high.isVisible() and plot.low.isVisible()
+    assert max(plot.high.getData()[1]) == pytest.approx(0.00069)
+    assert min(plot.low.getData()[1]) == pytest.approx(-0.00027)
+    page.draw(2, 8)
+    band.click()
+    assert plot.band.isVisible() and not plot.high.isVisible()
+    assert plot.view.viewRange()[0] == pytest.approx([2, 8])         # the zoom stays
 
 
 def test_pointing_holding_and_double_click(window, tmp_path):

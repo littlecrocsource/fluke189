@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
 
 from . import theme
 from .link import Link
-from .live import label, span_text
+from .live import SHAPES, choices, label, span_text
 from .logfile import LogFile
 from .meters.base import MEASURES, PREFIX, LogRecord, Measure
 from .plot import TrendPlot, elapsed_text
@@ -56,6 +56,7 @@ class SavedPage(QWidget):
         main.setSpacing(12)
         tools = QHBoxLayout()
         tools.setSpacing(4)
+        tools.addLayout(choices(self, SHAPES, "Band", self.set_style))
         tools.addStretch()
         self.note_button = QPushButton("Add note", clicked=self.ask_note)
         self.export_button = QPushButton("Export CSV", clicked=self.export)
@@ -336,6 +337,10 @@ class SavedPage(QWidget):
                  ((s, e), *((v[seen], v[seen]) for v in (self.lows, self.averages, self.highs)))]
         self.plot.draw([np.insert(q, holes, np.nan) for q in pairs], start, end, False)
         self.plot.draw_gaps(self.blanks(), start, end)
+
+    def set_style(self, shape: str):
+        self.plot.shape = shape
+        self.draw()
 
     def blanks(self) -> list:
         """Overloads and missing stretches, which the plot leaves blank and labels."""

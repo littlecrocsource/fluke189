@@ -19,6 +19,7 @@ from .meters.base import PREFIX, Reading
 from .plot import TrendPlot
 
 SPANS = [("1 min", 60), ("10 min", 600), ("1 hour", 3600), ("8 hours", 28800), ("All", None)]
+SHAPES = [("Band", "Band"), ("Lines", "Lines")]       # lowest, average and highest, drawn two ways
 RATES = [("0.25 s", 0.25), ("1 s", 1), ("10 s", 10), ("1 min", 60)]
 STOPS = [("Never", None), ("1 hour", 3600), ("8 hours", 28800), ("24 hours", 86400)]
 BAND_PARTS = 60           # the band's lowest and highest cover this fraction of the time shown
@@ -49,6 +50,18 @@ def label(text="", role="", name="") -> QLabel:
 def restyle(widget):
     widget.style().unpolish(widget)
     widget.style().polish(widget)
+
+
+def choices(parent, options, picked, action):
+    """A row of buttons where one is pressed."""
+    row, group = QHBoxLayout(), QButtonGroup(parent)
+    row.setSpacing(4)
+    for name, value in options:
+        button = QPushButton(name, checkable=True, checked=value == picked)
+        button.clicked.connect(lambda _=False, v=value: action(v))
+        group.addButton(button)
+        row.addWidget(button)
+    return row
 
 
 class Toolbar(QWidget):
@@ -129,17 +142,6 @@ class LivePage(QWidget):
         super().resizeEvent(event)
         for text, needs in ((self.hint, 1400), (self.rate_hint, 1250)):
             text.setVisible(self.width() >= needs)
-
-    def _choices(self, options, picked, action):
-        """A row of buttons where one is pressed."""
-        row, group = QHBoxLayout(), QButtonGroup(self)
-        row.setSpacing(4)
-        for name, value in options:
-            button = QPushButton(name, checkable=True, checked=value == picked)
-            button.clicked.connect(lambda _=False, v=value: action(v))
-            group.addButton(button)
-            row.addWidget(button)
-        return row
 
     def _combo(self, options, picked, action, name):
         box = QComboBox()
@@ -237,8 +239,8 @@ class LivePage(QWidget):
         self.toolbar = Toolbar()
         bar = QHBoxLayout()
         bar.setSpacing(16)
-        bar.addLayout(self._choices(SPANS, self.span, self.set_span))
-        bar.addLayout(self._choices([("Band", "Band"), ("3 lines", "3 lines")], "Band", self.set_style))
+        bar.addLayout(choices(self, SPANS, self.span, self.set_span))
+        bar.addLayout(choices(self, SHAPES, "Band", self.set_style))
         bar.addStretch()
         tools = QHBoxLayout()
         tools.setSpacing(4)

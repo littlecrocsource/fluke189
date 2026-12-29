@@ -44,8 +44,7 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
 ## Status
 
 1. Live: works on the real meter (Dec 28, 2026)
-2. Saved log: built and tested on the pretend meter (Dec 28, 2026). Not yet tried on the
-   real one.
+2. Saved log: works on the real meter (Dec 28, 2026)
 3. Compare: not started
 
 ## Left from the first real test of Live
@@ -62,6 +61,7 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
   never guessed, and the choice is kept for that file only. Once the owner confirms a
   code, add it to `LOG_MEASURES` in the driver and to `docs/protocol.md`.
 - A known unit cannot be changed on the screen.
+- "Lines" on both screens is what the mockups call "3 lines".
 
 ## Then: Compare
 

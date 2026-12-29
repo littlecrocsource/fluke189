@@ -186,7 +186,7 @@ def test_whole_window(app, tmp_path):
     run(app, 1.3)
     assert live.now_unit.text() == "Ω" and live.unit == "Ω"      # conversion does not touch ohms
 
-    for style in ("3 lines", "Band"):
+    for style in ("Lines", "Band"):
         live.set_style(style)
     for i in range(3):
         live.axis.setCurrentIndex(i)

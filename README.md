@@ -49,5 +49,5 @@ No meter at hand? `python3 tests/fake189.py`, then `./run.sh --port /tmp/fake189
 ## Built so far
 
 1. Live: works on a real 189
-2. Saved log (the meter's own memory): not yet tried on a real 189
+2. Saved log (the meter's own memory): works on a real 189
 3. Compare
