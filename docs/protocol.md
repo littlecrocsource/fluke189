@@ -26,8 +26,8 @@ Never send a command that changes the meter. Memory is cleared by hand on the me
 Everything is little-endian. After `QD,`: an 18-byte header, then 32 bytes per record.
 
 Header: bytes 0-1 record count, 2-5 first value, 6 decimals, 7 prefix (signed: -1 is
-milli, 0 none, 1 kilo), 8-9 settings, 12 function (0x09 was ohms, 0x04 was mV DC; the
-rest are unknown), others unknown.
+milli, 0 none, 1 kilo), 8-9 settings, 12 function (0x02 was mV AC, 0x04 mV DC, 0x09
+ohms; the rest are unknown), others unknown.
 
 Record, `struct` format `<IbbIIiiIBBI`: start (0.1 s), decimals, prefix, min, max,
 sum, sum's high part, samples, status, unknown, end (0.1 s).
@@ -36,10 +36,11 @@ sum, sum's high part, samples, status, unknown, end (0.1 s).
 - A raw min or max of the form 0x70xxxxxx means overload.
 - Status bit 0x80 marks the last record. Others seen: 0x05 normal, 0x04 range
   change, 0x08 cut short.
-- The memory holds 995 records: 288 intervals and 707 events.
+- The memory holds 995 records, and logging stops when it is full. The split of
+  288 intervals and 707 events noted here before is not a limit: a 1 s log filled it in 992 s (Dec 29, 2026).
 - Real time = PC time now - (QD 0 clock - start) / 10. The meter's clock is set right.
 
-`fluke189.py` has a working decoder (`decode_log`). `tests/data/` has two real logs.
+`fluke189.py` has a working decoder (`decode_log`). `tests/data/` has real logs.
 The ohms one holds a record of 150.06 / 150.089 / 150.12 and one overload.
 
 ## Fluke 289, for later

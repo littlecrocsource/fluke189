@@ -31,7 +31,8 @@ def test_every_real_log(path):
 
 def test_the_expected_files_are_there():
     assert {p.stem: len(decode_log(p.read_bytes()).records) for p in FILES}.items() >= {
-        "log-mv-20-records": 20, "log-ohms-2-records": 2, "log-ohms-232-records": 232}.items()
+        "log-mv-20-records": 20, "log-ohms-2-records": 2, "log-ohms-232-records": 232,
+        "log-ac-millivolts-995-records": 995}.items()
 
 
 def test_known_values_and_overload():
@@ -51,14 +52,15 @@ def test_negative_millivolts():
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
 def test_unit_comes_from_the_header(path):
     log = decode_log(path.read_bytes())
-    code, name, unit = (0x04, "Millivolts DC", "V DC") if "-mv-" in path.stem else (0x09, "Ohms", "Ω")
+    code, name, unit = ((0x04, "Millivolts DC", "V DC") if "-mv-" in path.stem else
+                        (0x02, "Millivolts AC", "V AC") if "-ac-millivolts-" in path.stem else (0x09, "Ohms", "Ω"))
     assert (log.code, log.measure.name, log.measure.unit) == (code, name, unit)
 
 
 def test_an_unknown_code_is_never_guessed():
     raw = bytearray((DATA / "log-ohms-2-records.bin").read_bytes())
     values = decode_log(bytes(raw)).records
-    for code in set(range(256)) - {0x04, 0x09}:
+    for code in set(range(256)) - {0x02, 0x04, 0x09}:
         raw[5 + 12] = code
         log = decode_log(bytes(raw))
         assert log.code == code and log.measure is None

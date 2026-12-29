@@ -30,6 +30,7 @@ LOG_RECORD = struct.Struct("<IbbIIqIBBI")
 LOG_PREFIX = {-3: "n", -2: "u", -1: "m", 0: "", 1: "k", 2: "M"}
 LOG_CODE = 12             # header byte saying what was measured
 LOG_MEASURES = {          # only codes seen in a real log whose dial position was known
+    0x02: measure("Millivolts AC"),
     0x04: measure("Millivolts DC"),
     0x09: measure("Ohms"),
 }
