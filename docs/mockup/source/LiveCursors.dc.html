@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live view with cursors and measurements</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#14171b}
+a{color:#c9d1da}a:hover{color:#ffffff}
+.ev{border-collapse:separate;border-spacing:0;overflow:clip}
+.ev tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="min-height: 980px; box-sizing: border-box; background: #14171b; color: #e8ecf0; font-family: 'IBM Plex Sans', sans-serif; font-size: 15px; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 24px; border-bottom: 1px solid #2c323a">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Fluke 189</h1>
+<nav aria-label="Views" style="display: flex; gap: 4px">
+<a href="Main.dc.html" aria-current="page" style="padding: 12px 18px; border-radius: 6px; background: #2c323a; color: #ffffff; font-weight: 500; text-decoration: none">Live</a>
+<a href="SavedLog.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Saved log</a>
+<a href="Compare.dc.html" style="padding: 12px 18px; border-radius: 6px; color: #c9d1da; font-weight: 500; text-decoration: none">Compare</a>
+</nav>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px">
+<span style="display: flex; align-items: center; gap: 8px; color: #c9d1da"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #6cc4ff"></span>Connected on /dev/ttyUSB0</span>
+<button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Disconnect</button>
+</div>
+</header>
+<div style="flex: 1; display: flex; flex-wrap: wrap">
+<aside style="flex: 1 0 290px; box-sizing: border-box; padding: 24px; border-right: 1px solid #2c323a; display: flex; flex-direction: column; gap: 26px">
+<div>
+<div style="color: #a9b4bf">Reading now</div>
+<div style="margin-top: 6px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 52px; line-height: 1; color: #ffc53d">{{ now }}</div>
+<div style="margin-top: 8px; font-family: 'IBM Plex Mono', monospace; font-size: 20px">V DC</div>
+</div>
+<div role="group" aria-label="Show as" style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px">
+<button type="button" aria-pressed="true" style="min-height: 44px; border: 1px solid #ffffff; border-radius: 6px; background: #2c323a; color: #e8ecf0; font: inherit">As measured</button>
+<button type="button" aria-pressed="false" style="min-height: 44px; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Converted</button>
+</div>
+<div>
+<div style="display: grid; grid-template-columns: 1fr auto; gap: 10px 16px">
+<span style="color: #a9b4bf">Maximum</span><span style="font-family: 'IBM Plex Mono', monospace; color: #ff9d85">{{ max }}</span>
+<span style="color: #a9b4bf">Average</span><span style="font-family: 'IBM Plex Mono', monospace">{{ avg }}</span>
+<span style="color: #a9b4bf">Minimum</span><span style="font-family: 'IBM Plex Mono', monospace; color: #7cc7ff">{{ min }}</span>
+</div>
+<button type="button" style="margin-top: 14px; min-height: 44px; width: 100%; border: 1px solid #46505b; border-radius: 6px; background: transparent; color: #e8ecf0; font: inherit">Reset these</button>
+</div>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px 8px">
+<label for="rate" style="color: #a9b4bf">Read every</label><label for="stop" style="color: #a9b4bf">Stop after</label>
+<select id="rate" style="min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>0.25 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select>
+<select id="stop" style="min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>8 hours</option><option>1 hour</option><option>24 hours</option><option>Never</option></select>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; gap: 12px"><span>Recording</span><span style="font-family: 'IBM Plex Mono', monospace">00:10:00</span></div>
+<div style="color: #a9b4bf; font-size: 14px; overflow-wrap: anywhere">fluke189-live.csv<br>2,400 readings saved</div>
+<button type="button" style="min-height: 48px; border: 0; border-radius: 6px; background: #ffc53d; color: #14171b; font: inherit; font-weight: 600">Stop recording</button>
+</div>
+</aside>
+<main style="flex: 999 1 620px; min-width: 0; box-sizing: border-box; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px">
+<div role="group" aria-label="Time shown" style="display: flex; flex-wrap: wrap; gap: 4px">
+<button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">1 min</button><button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #ffffff; background: #2c323a">10 min</button><button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">1 hour</button><button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">8 hours</button><button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">All</button>
+</div>
+<div role="group" aria-label="Draw as" style="display: flex; flex-wrap: wrap; gap: 4px">
+<button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #ffffff; background: #2c323a">Band</button><button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">3 lines</button>
+</div>
+<div style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px">
+<select aria-label="Vertical axis" style="min-height: 44px; padding: 0 8px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option>Axis: auto</option><option>Axis: locked</option><option>Axis: log</option></select>
+<button type="button" onClick="{{ toggleBar }}" aria-pressed="{{ bar }}" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid {{ barLine }}; background: {{ barBg }}">Cursors</button>
+<button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">Add note</button><button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">Pause</button><button type="button" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">Save image</button>
+</div>
+</div>
+<sc-if value="{{ bar }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+<div role="group" aria-label="{{ g.name }} cursors" style="display: flex; align-items: center; gap: 4px; margin-right: 12px"><span style="margin-right: 6px; color: {{ g.color }}; font-weight: 600">{{ g.name }}</span>
+<sc-for list="{{ g.items }}" as="c" hint-placeholder-count="2">
+<button type="button" onClick="{{ c.toggle }}" aria-pressed="{{ c.on }}" style="min-width: 48px; min-height: 44px; border: 1px solid {{ c.line }}; border-radius: 6px; background: {{ c.bg }}; color: {{ c.ink }}; font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600">{{ c.id }}</button>
+</sc-for>
+</div>
+</sc-for>
+<label for="flag" style="color: #a9b4bf">Flag readings</label>
+<select id="flag" value="{{ flag }}" onChange="{{ setFlag }}" style="min-height: 44px; padding: 0 8px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font: inherit"><option value="none">Off</option><option value="above">Above Y1</option><option value="below">Below Y1</option><option value="outside">Outside Y1 and Y2</option><option value="between">Between Y1 and Y2</option></select>
+<button type="button" onClick="{{ clear }}" style="min-height: 44px; padding: 0 13px; border-radius: 6px; color: #e8ecf0; font: inherit; border: 1px solid #46505b; background: transparent">Clear</button>
+<span style="margin-left: auto; color: #a9b4bf; font-size: 14px">{{ hint }}</span>
+</div>
+</sc-if>
+<svg viewBox="0 0 1090 330" onPointerMove="{{ move }}" onPointerUp="{{ drop }}" role="img" aria-label="Sample plot of a voltage over ten minutes that steps up for 35 seconds every two minutes, with one spike, two time cursors and a level cursor" style="width: 100%; height: auto; background: #1a1e23; border-radius: 6px; touch-action: none">
+<defs>
+<linearGradient id="heat" gradientUnits="userSpaceOnUse" x1="0" y1="296" x2="0" y2="34"><stop offset="0" stop-color="#2f7fd6"></stop><stop offset="0.3" stop-color="#4fb8d8"></stop><stop offset="0.62" stop-color="#ffc53d"></stop><stop offset="0.9" stop-color="#ff5a3c"></stop></linearGradient>
+</defs>
+<g stroke="#2f363f" stroke-width="1">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><line x1="64" x2="1064" y1="{{ g.y }}" y2="{{ g.y }}"></line></sc-for>
+<sc-for list="{{ xgrid }}" as="g" hint-placeholder-count="6"><line x1="{{ g.x }}" x2="{{ g.x }}" y1="34" y2="296"></line></sc-for>
+</g>
+<g fill="#a9b4bf" font-size="14" font-family="IBM Plex Mono, monospace">
+<sc-for list="{{ ygrid }}" as="g" hint-placeholder-count="5"><text x="54" y="{{ g.ty }}" text-anchor="end">{{ g.label }}</text></sc-for>
+<sc-for list="{{ xgrid }}" as="g" hint-placeholder-count="6"><text x="{{ g.x }}" y="318" text-anchor="middle">{{ g.label }}</text></sc-for>
+<text x="54" y="20" text-anchor="end">V DC</text>
+</g>
+<sc-for list="{{ marks }}" as="m" hint-placeholder-count="4"><rect x="{{ m.x }}" y="34" width="{{ m.w }}" height="262" fill="#d0b8ff" fill-opacity="0.16"></rect></sc-for>
+<path d="{{ bandPath }}" fill="url(#heat)" fill-opacity="0.6"></path>
+<path d="{{ avgPath }}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"></path>
+<rect x="64" y="34" width="1000" height="262" fill="#000000" fill-opacity="0" onPointerDown="{{ place }}" style="cursor: crosshair"></rect>
+<sc-for list="{{ cursors }}" as="c" hint-placeholder-count="3">
+<g onPointerDown="{{ c.down }}" onKeyDown="{{ c.key }}" tabindex="0" role="slider" aria-label="{{ c.aria }}" aria-valuetext="{{ c.text }}" aria-valuenow="{{ c.now }}" style="cursor: {{ c.cur }}">
+<line x1="{{ c.x1 }}" y1="{{ c.y1 }}" x2="{{ c.x2 }}" y2="{{ c.y2 }}" stroke="{{ c.color }}" stroke-width="{{ c.w }}" stroke-dasharray="6 4"></line>
+<line x1="{{ c.x1 }}" y1="{{ c.y1 }}" x2="{{ c.x2 }}" y2="{{ c.y2 }}" stroke="#000000" stroke-opacity="0" stroke-width="18"></line>
+<rect x="{{ c.tx }}" y="{{ c.ty }}" width="32" height="22" rx="4" fill="{{ c.color }}"></rect>
+<text x="{{ c.lx }}" y="{{ c.ly }}" text-anchor="middle" fill="#14171b" font-size="14" font-weight="600" font-family="IBM Plex Mono, monospace">{{ c.id }}</text>
+</g>
+</sc-for>
+</svg>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px 40px">
+<section aria-label="Time cursors">
+<h2 style="margin: 0 0 8px; font-size: 15px; font-weight: 600; color: #a5d9ff">Time, X1 and X2</h2>
+<div style="display: grid; grid-template-columns: auto 1fr; gap: 6px 14px">
+<span style="color: #a9b4bf">X1</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ x1 }}</span><span style="color: #a9b4bf">X2</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ x2 }}</span><span style="color: #a9b4bf">Time between</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ dx }}</span><span style="color: #a9b4bf">Frequency, 1 / time</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ fx }}</span><span style="color: #a9b4bf">Change, X1 to X2</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ dv }}</span>
+</div>
+</section>
+<section aria-label="Readings measured">
+<h2 style="margin: 0 0 8px; font-size: 15px; font-weight: 600">{{ scope }}</h2>
+<div style="display: grid; grid-template-columns: auto 1fr; gap: 6px 14px">
+<span style="color: #a9b4bf">Highest</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ hi }}</span><span style="color: #a9b4bf">Average</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ av }}</span><span style="color: #a9b4bf">Lowest</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ lo }}</span><span style="color: #a9b4bf">Peak to peak</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ pp }}</span><span style="color: #a9b4bf">Pattern repeats every</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ rep }}</span><span style="color: #a9b4bf">Pattern frequency</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ repf }}</span>
+</div>
+</section>
+<section aria-label="Level cursors">
+<h2 style="margin: 0 0 8px; font-size: 15px; font-weight: 600; color: #d0b8ff">Level, Y1 and Y2</h2>
+<div style="display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center">
+<label for="y1" style="color: #a9b4bf">Y1, volts</label><span style="text-align: right"><input id="y1" type="text" inputmode="decimal" value="{{ y1 }}" onChange="{{ setY1 }}" placeholder="Off" style="box-sizing: border-box; width: 104px; min-height: 36px; padding: 0 10px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font-family: 'IBM Plex Mono', monospace; font-size: 15px; text-align: right"></span>
+<label for="y2" style="color: #a9b4bf">Y2, volts</label><span style="text-align: right"><input id="y2" type="text" inputmode="decimal" value="{{ y2 }}" onChange="{{ setY2 }}" placeholder="Off" style="box-sizing: border-box; width: 104px; min-height: 36px; padding: 0 10px; border: 1px solid #46505b; border-radius: 6px; background: #1d2127; color: #e8ecf0; font-family: 'IBM Plex Mono', monospace; font-size: 15px; text-align: right"></span>
+<span style="color: #a9b4bf">Difference</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ dy }}</span><span style="color: #a9b4bf">{{ flagName }}</span><span style="font-family: 'IBM Plex Mono', monospace; text-align: right">{{ flagged }}</span>
+</div>
+</section>
+</div>
+<section aria-label="Events and readings" style="border-top: 1px solid #2c323a; padding-top: 6px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="min-height: 44px; padding: 0; border: 0; border-bottom: 2px solid {{ t.line }}; background: transparent; color: #e8ecf0; font: inherit; font-weight: 600">{{ t.label }}</button></sc-for>
+<span style="margin-left: auto; color: #a9b4bf; font-size: 14px">{{ tabHelp }}</span>
+</div>
+<div style="max-height: 148px; overflow-y: auto">
+<table class="ev" style="width: 100%; text-align: left">
+<thead><tr><th scope="col" style="width: 20%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">{{ h1 }}</th><th scope="col" style="width: 26%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">{{ h2 }}</th><th scope="col" style="width: 54%; padding: 6px 0; border-bottom: 1px solid #46505b; font-weight: 500; color: #a9b4bf">{{ h3 }}</th></tr></thead>
+<tbody>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="4"><tr><td style="padding: 8px 0; border-bottom: 1px solid #2c323a; font-family: 'IBM Plex Mono', monospace">{{ r.a }}</td><td style="padding: 8px 0; border-bottom: 1px solid #2c323a; font-family: 'IBM Plex Mono', monospace">{{ r.b }}</td><td style="padding: 8px 0; border-bottom: 1px solid #2c323a; font-family: 'IBM Plex Mono', monospace">{{ r.c }}</td></tr></sc-for>
+</tbody>
+</table>
+</div>
+</section>
+<div style="margin-top: auto; color: #a9b4bf; font-size: 14px">Mockup with sample data. Live gets 4 readings a second, so it can only find patterns that repeat slower than about once a second.</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+data() {
+if (this.v) return this.v;
+this.v = Array.from({ length: 2400 }, (_, i) => {
+const t = i / 4, p = (t + 70) % 120;
+if (i === 1880) return 12.712;
+return Math.round(((p < 35 ? 12.581 : 12.421) + 0.003 * Math.sin(i * 1.7) + 0.002 * Math.sin(i * 0.61)) * 1000) / 1000;
+});
+return this.v;
+}
+renderVals() {
+const v = this.data(), N = v.length, st = this.state || {};
+const bar = st.bar !== false;
+const pos = { X1: 150, X2: 520, Y1: 12.5, Y2: 12.6, ...(st.pos || {}) };
+const act = { X1: true, X2: true, Y1: true, Y2: false, ...(st.act || {}) };
+const on = (id) => bar && act[id];
+const sel = st.sel || 'Y1';
+const LO = 12.3, HI = 12.8;
+const X = (t) => 64 + (t / 600) * 1000, Y = (q) => 296 - ((q - LO) / (HI - LO)) * 262;
+const clamp = (id, q) => (id[0] === 'X' ? Math.max(0, Math.min(599.75, Math.round(q * 4) / 4)) : Math.max(LO, Math.min(HI, Math.round(q * 1000) / 1000)));
+const put = (id, q) => this.setState({ pos: { ...pos, [id]: clamp(id, q) }, act: { ...act, [id]: true }, sel: id, txt: {} });
+const pick = (e, box) => { const r = box.getBoundingClientRect(); return { t: (((e.clientX - r.left) / r.width) * 1090 - 64) / 1000 * 600, q: LO + ((296 - ((e.clientY - r.top) / r.height) * 330) / 262) * (HI - LO) }; };
+const goTo = (id, m) => put(id, id[0] === 'X' ? m.t : m.q);
+const volts = (q) => q.toFixed(3) + ' V';
+const span = (s) => (s < 60 ? s.toFixed(1) + ' s' : Math.floor(s / 60) + ' min ' + String(Math.round(s % 60)).padStart(2, '0') + ' s');
+const clock = (s, d) => '20:' + String(30 + Math.floor(s / 60)).padStart(2, '0') + ':' + (d ? (s % 60).toFixed(1).padStart(4, '0') : String(Math.floor(s % 60)).padStart(2, '0'));
+const hertz = (f) => (f >= 1 ? f.toFixed(2) + ' Hz' : (f * 1000).toFixed(2) + ' mHz');
+const both = on('X1') && on('X2') && pos.X1 !== pos.X2;
+const t0 = both ? Math.min(pos.X1, pos.X2) : 0, t1 = both ? Math.max(pos.X1, pos.X2) : 599.75;
+const i0 = Math.round(t0 * 4), i1 = Math.round(t1 * 4), part = v.slice(i0, i1 + 1);
+const hi = Math.max(...part), lo = Math.min(...part), av = part.reduce((a, b) => a + b, 0) / part.length;
+const mid = (hi + lo) / 2, rises = [];
+for (let i = 1; i < part.length; i++) if (part[i - 1] < mid && part[i] >= mid) rises.push(i / 4);
+const steps = rises.slice(1).map((r, i) => r - rises[i]).sort((a, b) => a - b);
+const period = hi - lo > 0.02 && steps.length ? steps[Math.floor(steps.length / 2)] : 0;
+const yy = on('Y1') && on('Y2'), top = Math.max(pos.Y1, pos.Y2), low = Math.min(pos.Y1, pos.Y2);
+let flag = st.flag || 'above';
+const one = on('Y1') ? pos.Y1 : null;
+const test = flag === 'above' && one !== null ? (q) => q > one : flag === 'below' && one !== null ? (q) => q < one : flag === 'outside' && yy ? (q) => q > top || q < low : flag === 'between' && yy ? (q) => q >= low && q <= top : null;
+const hits = [];
+if (test) for (let i = i0; i <= i1; i++) if (test(v[i])) { const h = hits[hits.length - 1]; if (h && h.b === i - 1) { h.b = i; h.hi = Math.max(h.hi, v[i]); h.lo = Math.min(h.lo, v[i]); } else hits.push({ a: i, b: i, hi: v[i], lo: v[i] }); }
+const total = hits.reduce((a, h) => a + (h.b - h.a + 1) / 4, 0);
+const names = { none: 'Flagged', above: 'Above Y1', below: 'Below Y1', outside: 'Outside Y1 and Y2', between: 'Between Y1 and Y2' };
+const cols = Array.from({ length: 240 }, (_, c) => { const q = v.slice(c * 10, c * 10 + 10); return { x: X(c * 2.5 + 1.25).toFixed(1), a: q.reduce((a, b) => a + b, 0) / 10, h: Math.max(...q), l: Math.min(...q) }; });
+const colors = { X: '#a5d9ff', Y: '#d0b8ff' };
+const cursors = ['X1', 'X2', 'Y1', 'Y2'].filter(on).map((id) => {
+const vert = id[0] === 'X', p = vert ? X(pos[id]) : Y(pos[id]), step = vert ? 1 : 0.005;
+return { id, color: colors[id[0]], w: id === sel ? 2.4 : 1.5, cur: vert ? 'ew-resize' : 'ns-resize',
+x1: vert ? p : 64, x2: vert ? p : 1064, y1: vert ? 34 : p, y2: vert ? 296 : p,
+tx: vert ? p - 16 : 1052, ty: vert ? 8 : p - 11, lx: vert ? p : 1068, ly: vert ? 24 : p + 5,
+aria: id + (vert ? ' time cursor' : ' level cursor'), text: vert ? clock(pos[id], true) : volts(pos[id]), now: pos[id],
+down: (e) => { e.stopPropagation(); this.drag = id; if (e.target.setPointerCapture) e.target.setPointerCapture(e.pointerId); this.setState({ sel: id }); },
+key: (e) => { const d = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]; if (d) { e.preventDefault(); put(id, pos[id] + d * step * (e.shiftKey ? 10 : 1)); } } };
+});
+const btn = (id) => ({ id, on: on(id), line: act[id] ? colors[id[0]] : '#46505b', bg: act[id] ? '#2c323a' : 'transparent', ink: act[id] ? colors[id[0]] : '#c9d1da', toggle: () => this.setState({ act: { ...act, [id]: !act[id] }, sel: act[id] ? sel : id, txt: {} }) });
+const at = (id) => (on(id) ? volts(v[Math.round(pos[id] * 4)]) + ' at ' + clock(pos[id], true) : 'Off');
+const txt = st.txt || {};
+const typed = (id) => (e) => { const s = e.target.value, q = Number(s.replace(',', '.')); if (s.trim() === '') this.setState({ act: { ...act, [id]: false }, txt: { [id]: '' } }); else if (q >= LO && q <= HI) this.setState({ pos: { ...pos, [id]: q }, act: { ...act, [id]: true }, sel: id, txt: { [id]: s } }); else this.setState({ txt: { [id]: s } }); };
+const tab = st.tab || 'flag';
+const tabs = [['ev', 'Events'], ['rd', 'All readings'], ['flag', names[flag] + ' (' + hits.length + ')']].map(([k, label]) => ({ label, on: tab === k, line: tab === k ? '#ffc53d' : 'transparent', pick: () => this.setState({ tab: k }) }));
+const peak = flag === 'below' ? 'lo' : 'hi', two = flag === 'outside' || flag === 'between';
+const rows = tab === 'ev' ? [{ a: '20:37:50', b: 'New maximum', c: '12.712 V' }, { a: '20:30:00', b: 'Recording started', c: 'fluke189-live.csv' }]
+: tab === 'rd' ? [0, 1, 2, 3].map((k) => ({ a: clock(599.75 - k / 4, true), b: volts(v[N - 1 - k]), c: '' }))
+: hits.length ? hits.slice().reverse().map((h) => ({ a: clock(h.a / 4, true), b: span((h.b - h.a + 1) / 4), c: two ? h.lo.toFixed(3) + ' to ' + volts(h.hi) : volts(h[peak]) })) : [{ a: 'None', b: '', c: test ? 'No reading matches in this range.' : 'Turn on the Y cursor that this rule needs.' }];
+return {
+now: v[N - 1].toFixed(3), max: volts(Math.max(...v)), avg: volts(v.reduce((a, b) => a + b, 0) / N), min: volts(Math.min(...v)),
+bar, barLine: bar ? '#ffffff' : '#46505b', barBg: bar ? '#2c323a' : 'transparent', toggleBar: () => this.setState({ bar: !bar }),
+groups: [{ name: 'Time', color: colors.X, items: [btn('X1'), btn('X2')] }, { name: 'Level', color: colors.Y, items: [btn('Y1'), btn('Y2')] }],
+flag, setFlag: (e) => this.setState({ flag: e.target.value, tab: 'flag', act: ['outside', 'between'].includes(e.target.value) ? { ...act, Y1: true, Y2: true } : e.target.value === 'none' ? act : { ...act, Y1: true }, txt: {} }),
+clear: () => this.setState({ act: { X1: false, X2: false, Y1: false, Y2: false }, txt: {} }),
+hint: on(sel) ? 'Drag a line, or click the plot to move ' + sel : 'Turn on a cursor to measure',
+move: (e) => { if (this.drag) goTo(this.drag, pick(e, e.currentTarget)); }, drop: () => { this.drag = null; },
+place: (e) => { if (on(sel)) { this.drag = sel; const m = pick(e, e.currentTarget.ownerSVGElement); if (e.target.setPointerCapture) e.target.setPointerCapture(e.pointerId); goTo(sel, m); } },
+ygrid: [12.3, 12.4, 12.5, 12.6, 12.7, 12.8].map((q) => ({ y: Y(q), ty: Y(q) + 5, label: q.toFixed(1) })),
+xgrid: [0, 2, 4, 6, 8, 10].map((m) => ({ x: X(m * 60), label: '20:' + (30 + m) })),
+bandPath: 'M' + cols.map((c) => c.x + ' ' + Y(c.h).toFixed(1)).join('L') + 'L' + cols.slice().reverse().map((c) => c.x + ' ' + Y(c.l).toFixed(1)).join('L') + 'Z',
+avgPath: 'M' + cols.map((c) => c.x + ' ' + Y(c.a).toFixed(1)).join('L'),
+marks: hits.map((h) => ({ x: X(h.a / 4).toFixed(1), w: Math.max(3, ((h.b - h.a + 1) / 2400) * 1000).toFixed(1) })), cursors,
+x1: at('X1'), x2: at('X2'), dx: both ? span(t1 - t0) : 'Needs X1 and X2', fx: both ? hertz(1 / (t1 - t0)) : '–',
+dv: both ? (v[Math.round(pos.X2 * 4)] - v[Math.round(pos.X1 * 4)] >= 0 ? '+' : '−') + volts(Math.abs(v[Math.round(pos.X2 * 4)] - v[Math.round(pos.X1 * 4)])) : '–',
+scope: both ? 'Readings between X1 and X2' : 'All readings shown', hi: volts(hi), av: volts(av), lo: volts(lo), pp: volts(hi - lo),
+rep: period ? span(period) : 'No repeat found', repf: period ? hertz(1 / period) : '–',
+y1: txt.Y1 ?? (on('Y1') ? pos.Y1.toFixed(3) : ''), y2: txt.Y2 ?? (on('Y2') ? pos.Y2.toFixed(3) : ''), setY1: typed('Y1'), setY2: typed('Y2'),
+dy: yy ? volts(top - low) : 'Needs Y1 and Y2', flagName: names[flag],
+flagged: test ? hits.length + '×, ' + span(total) + ', ' + ((total / (part.length / 4)) * 100).toFixed(0) + '%' : '–',
+tabs, rows, tabHelp: tab === 'flag' ? (both ? 'Between X1 and X2' : 'Over everything shown') : '',
+h1: tab === 'flag' ? 'Started' : 'Time', h2: tab === 'flag' ? 'Lasted' : tab === 'rd' ? 'Reading' : 'Event', h3: tab === 'flag' ? (two ? 'Lowest to highest' : peak === 'lo' ? 'Lowest' : 'Highest') : tab === 'rd' ? '' : 'Details'
+};
+}
+}
+</script>
+</body>
+</html>
