@@ -37,6 +37,7 @@ class TimeAxis(pg.DateAxisItem):
 
     STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400]
     elapsed = False
+    minutes = False               # plain minutes, "0 10 20", while they are easy to read
 
     def tickValues(self, low, high, size):
         if not self.elapsed:
@@ -48,6 +49,9 @@ class TimeAxis(pg.DateAxisItem):
     def tickStrings(self, values, scale, spacing):
         if not self.elapsed:
             return super().tickStrings(values, scale, spacing)
+        if self.minutes and spacing >= 60 and all(abs(v) <= 3 * 3600 for v in values):
+            texts = [number_text(v / 60, 0) for v in values]
+            return texts[:-1] + [f"{t} min" for t in texts[-1:]]
         return [elapsed_text(v, spacing) for v in values]
 
 

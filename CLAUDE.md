@@ -33,8 +33,9 @@ reading (exact colors, sample math such as auto-align); they do not run on their
 - `meterview/link.py`: background reader, reconnects by itself, emits Qt signals.
 - `meterview/data.py`: `Series` (memory, gaps, thinning), `Stats`, `Conversion`, `Recorder`.
 - `meterview/logfile.py`: a saved log's `.bin` and the CSV next to it.
-- `meterview/plot.py`, `live.py`, `saved.py`, `app.py`, `theme.py`: plot, Live screen,
-  Saved log screen, window, colors.
+- `meterview/runs.py`: opens any recording and does the comparing, without a screen.
+- `meterview/plot.py`, `live.py`, `saved.py`, `compare.py`, `app.py`, `theme.py`: plot,
+  the three screens, window, colors.
 - `fluke189.py`: the older command-line tool. Its `decode_log` is correct on real logs.
 - `hardware/`: perfboard layout for the IR cable. Working values: 150 ohm for the LED,
   two 10k in parallel for the pull-up. Being finished separately.
@@ -45,7 +46,7 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
 
 1. Live: works on the real meter (Dec 28, 2026)
 2. Saved log: works on the real meter (Dec 28, 2026)
-3. Compare: not started
+3. Compare: built and tested on sample data and saved recordings. Not yet tried by the owner.
 
 ## Saved log, as agreed with the owner
 
@@ -57,8 +58,13 @@ In a QWidget subclass, do not name a method or attribute `event` or `style`: Qt 
 - A known unit cannot be changed on the screen.
 - "Lines" on both screens is what the mockups call "3 lines".
 
-## Then: Compare
+## Compare, as agreed with the owner
 
-See `docs/mockup/compare.png`. The parts of `saved-log.png` left out of Saved log belong
-here: live and earlier recordings laid over a log, shift, auto-align, and the "Only the
-meter caught this" label.
+- A log is its average with a faint band in the same color. "Only the meter caught this"
+  marks a log's furthest peak that a live recording of the same moment does not have.
+- Recordings that overlap the reference by the clock are placed by it; all others start
+  at 0. "No shift" goes back to that. Shifts are never saved.
+- One other unit gets a scale on the right, in As measured only.
+- × takes a recording off the list, never off the disk. The list starts empty.
+- Compare never writes to a file it opened.
+- Under 10 minutes the trend column shows the change itself, not a rate per hour.

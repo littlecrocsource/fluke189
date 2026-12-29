@@ -29,6 +29,11 @@ row per record:
 Keep the two together. The clock times, your notes and a unit you chose are only in the
 CSV. A row with no values is a note.
 
+## Comparing
+
+Compare lays recordings over each other: live recordings, meter logs, or any CSV with a
+time column and a value column. It only reads them; shifting a line changes no file.
+
 ## Files
 
 | File | What it does |
@@ -37,7 +42,8 @@ CSV. A row with no values is a note.
 | `meterview/link.py` | Talks to the meter in the background and reconnects |
 | `meterview/data.py` | Readings in memory, plot thinning, CSV |
 | `meterview/logfile.py` | A saved log: the `.bin` and its CSV |
-| `meterview/plot.py`, `live.py`, `saved.py`, `app.py` | Plot, Live and Saved log screens, window |
+| `meterview/runs.py` | Opens any recording and compares them |
+| `meterview/plot.py`, `live.py`, `saved.py`, `compare.py`, `app.py` | Plot, the three screens, window |
 | `probe.py` | Shows the meter's raw replies in a terminal |
 | `docs/` | The meter's protocol and the approved design |
 | `hardware/` | The IR cable's board layout |

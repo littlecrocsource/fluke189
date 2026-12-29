@@ -6,7 +6,7 @@ import math
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QButtonGroup, QComboBox, QFileDialog, QGridLayout,
                                QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QPushButton,
                                QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -85,6 +85,8 @@ class Toolbar(QWidget):
 
 
 class LivePage(QWidget):
+    recorded = Signal(object)     # the path of a recording that just ended
+
     def __init__(self, link: Link, folder: Path):
         super().__init__()
         self.setObjectName("page")
@@ -594,20 +596,25 @@ class LivePage(QWidget):
     def toggle_recording(self):
         if self.recorder:
             self.stop_recording("Stopped by you")
-            return
+        elif self.start_recording(self.name):
+            self.set_stop_time()
+
+    def start_recording(self, name: str) -> bool:
+        """Begin a file. False, with a line in Events, if it could not be made."""
         if self.converted.isChecked() and self.conversion.unit:
             conversion = Conversion(self.conversion.factor, self.conversion.unit,
                                     self.conversion.source_prefix, self.conversion.source_unit)
         else:
             conversion = None
         try:
-            self.recorder = Recorder(self.folder, self.name, conversion)
+            self.recorder = Recorder(self.folder, name, conversion)
         except OSError as error:
             self.log_event(time.time(), "Cannot record", f"{self.folder}: {error.strerror}", theme.RED)
-            return
-        self.set_stop_time()
+            return False
+        self.record_until = None
         self.rec_button.setText("Stop recording")
         self.log_event(time.time(), "Recording started", self.recorder.path.name)
+        return True
 
     def set_stop_time(self):
         limit = self.stop_after.currentData()
@@ -620,10 +627,11 @@ class LivePage(QWidget):
             self.rec_button.setText("Start recording")
             self.rec_file.setText(f"{done.path.name}\n{done.count:,} readings saved")     # the name needs the whole line
             self.log_event(time.time(), "Recording saved", f"{done.path.name}, {done.count:,} readings. {why}.")
+            self.recorded.emit(done.path)
 
     def show_recording(self, now):
         if self.recorder and self.record_until and now >= self.record_until:
-            self.stop_recording(f"Stopped after {self.stop_after.currentText()}")
+            self.stop_recording(f"Stopped after {span_text(self.record_until - self.recorder.started.timestamp())}")
         if self.recorder:
             seconds = int(now - self.recorder.started.timestamp())
             self.rec_title.setText("Recording")

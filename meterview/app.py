@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QHBoxLayou
                                QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import theme
+from .compare import ComparePage
 from .link import Link, ports
 from .live import LivePage, label
 from .saved import SavedPage
@@ -29,6 +30,8 @@ class Window(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(self.live)
         self.pages.addWidget(self.saved)
+        self.compare = ComparePage(self.link, self.live, folder)
+        self.pages.addWidget(self.compare)
         body = QWidget(objectName="page")
         col = QVBoxLayout(body)
         col.setContentsMargins(0, 0, 0, 0)
@@ -55,13 +58,10 @@ class Window(QMainWindow):
         row.addWidget(self.title)
         row.addSpacing(18)
         self.nav = QButtonGroup(self)
-        for name, page in (("Live", self.live), ("Saved log", self.saved), ("Compare", None)):
-            button = QPushButton(name, checkable=True, checked=page is self.live, enabled=page is not None)
+        for name, page in (("Live", self.live), ("Saved log", self.saved), ("Compare", self.compare)):
+            button = QPushButton(name, checkable=True, checked=page is self.live)
             button.setProperty("role", "nav")
-            if page:
-                button.clicked.connect(lambda _=False, p=page: self.pages.setCurrentWidget(p))
-            else:
-                button.setToolTip("Not built yet")
+            button.clicked.connect(lambda _=False, p=page: self.pages.setCurrentWidget(p))
             self.nav.addButton(button)
             row.addWidget(button)
         row.addStretch()
@@ -116,6 +116,7 @@ class Window(QMainWindow):
         self.status.setText(f"<span style='color:{theme.DOT}'>●</span>&nbsp; " + ("Downloading the log" if busy else f"Connected on {self.port.currentText()}") if on
                             else "Not connected" if self.port.count() else "No USB serial cable found")
         self.saved.refresh()
+        self.compare.refresh()
 
     def closeEvent(self, event):
         if self.live.recorder and self.isVisible():

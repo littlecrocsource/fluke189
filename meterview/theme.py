@@ -6,6 +6,8 @@ LINE, EDGE, GRID = "#2c323a", "#46505b", "#2f363f"
 TEXT, SOFT, WHITE = "#e8ecf0", "#a9b4bf", "#ffffff"
 AMBER, RED, HOT, BLUE, LOW, CURSOR, DOT = "#ffc53d", "#ff9d85", "#ff7a59", "#4aa8ff", "#7cc7ff", "#a5d9ff", "#6cc4ff"
 HEAT = [(0.0, "#2f7fd6"), (0.3, "#4fb8d8"), (0.62, "#ffc53d"), (0.9, "#ff5a3c")]
+RUNS = ["#e8ecf0", "#4aa8ff", "#ffc53d", "#ff8a6b", "#7fe0a0", "#b9a3ff", "#f490c9", "#5fd0c5"]     # Compare
+CHECK = (Path(__file__).parent / "check.svg").as_posix()
 ARROW = (Path(__file__).parent / "arrow.svg").as_posix()
 SANS = "'IBM Plex Sans','Noto Sans','Ubuntu','DejaVu Sans',sans-serif"
 MONO = "'IBM Plex Mono','Noto Sans Mono','Ubuntu Mono','DejaVu Sans Mono',monospace"
@@ -49,10 +51,23 @@ QPushButton[role="tab"]:checked {{ border-bottom: 2px solid {AMBER}; }}
 QComboBox::drop-down {{ border: 0; width: 28px; }}
 QComboBox::down-arrow {{ image: url({ARROW}); width: 12px; height: 8px; }}
 QComboBox QAbstractItemView {{ background: {FIELD}; border: 1px solid {EDGE}; selection-background-color: {PANEL}; outline: 0; }}
+QLabel[role="headline"] {{ font-size: 23px; font-weight: 600; }}
+QPushButton[role="accent"] {{ border-color: {AMBER}; color: {AMBER}; font-weight: 600; }}
+QPushButton[role="accent"]:disabled {{ border-color: {LINE}; color: #6b7682; }}
+QPushButton[role="run"] {{ border: 0; padding: 0; text-align: left; font-weight: 600; }}
+QPushButton[role="run"]:hover {{ color: {WHITE}; }}
+QPushButton[role="run"]:focus {{ border: 0; text-decoration: underline; }}
+QTableWidget#runs {{ font-family: {MONO}; }}
+QTableWidget#runs::item {{ padding: 0; border: 0; }}
+QTableWidget#runs QHeaderView::section {{ padding: 0 9px; }}
 QTableWidget {{ background: {BG}; border: 0; gridline-color: transparent; }}
+QHeaderView {{ background: {BG}; }}
+QHeaderView::section {{ background: {BG}; color: {SOFT}; border: 0; border-bottom: 1px solid {EDGE}; }}
 QTableWidget::item {{ border-bottom: 1px solid {LINE}; padding: 0 4px; }}
 QToolTip {{ background: {FIELD}; color: {TEXT}; border: 1px solid {EDGE}; padding: 6px; }}
 QScrollBar:vertical {{ background: {BG}; width: 12px; }}
 QScrollBar::handle:vertical {{ background: {EDGE}; border-radius: 5px; min-height: 30px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+QScrollBar:horizontal {{ background: {BG}; height: 12px; }}
+QScrollBar::handle:horizontal {{ background: {EDGE}; border-radius: 5px; min-width: 30px; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 """
